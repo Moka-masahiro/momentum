@@ -47,10 +47,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch  # noqa: E402
 import disclosure_history  # noqa: E402
 import margin_history  # noqa: E402
+import short_history  # noqa: E402
 import market_days  # noqa: E402
 import secure  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, reaction, reasons, themes  # noqa: E402
+from momentum import data, export, reaction, reasons, themes, vix  # noqa: E402
 from momentum.compute import compute  # noqa: E402
 
 logger = logging.getLogger("build")
@@ -151,6 +152,9 @@ def main() -> int:
                          "株価のある最も古い日までの開示の抜けも埋める）")
     ap.add_argument("--disc-history", default=str(disclosure_history.DIR),
                     help="開示の履歴の置き場所（公表日ごとの暗号化ファイル。読むのは毎回）")
+    ap.add_argument("--short-history", default=str(short_history.DIR),
+                    help="空売り比率の履歴の置き場所（日ごと・月ごとの暗号化ファイル。読むのは毎回。"
+                         "手元で --record を試すときは、必ずリポジトリの外を指す）")
     ap.add_argument("--disc-budget", type=float, default=disclosure_history.BUDGET_SEC,
                     help="開示の履歴を遡って埋めるのに使う秒数の上限（1回の全体の更新あたり）")
     args = ap.parse_args()
@@ -236,6 +240,8 @@ def main() -> int:
     history = _margin_history(args, key, ex, record=recording)
     st.margin_history = history["series"]
     st.reaction, disc_rec = _reaction(args, key, st, ex, now, theme_moves, record=recording)
+    st.short_selling, short_rec = _short_selling(args, key, record=recording)
+    st.vix, vix_note = _vix(args, datetime.now(JST))
 
     out = Path(args.out)
     if out.exists():
@@ -267,7 +273,7 @@ def main() -> int:
         # 実行記録は全体の更新のときのまま（built は「株価を取得した時刻」として should_build.py が見る）。
         # 開示だけの更新の分は refreshed に足す: 時刻・最も新しい開示の時刻・見つかった新着の件数
         ds = st.reasons.status["disclosures"]
-        status = {**kept["status"], "reasons": reasons.brief(st.reasons.status),
+        status = {**kept["status"], "reasons": reasons.brief(st.reasons.status), "vix": vix_note,
                   "refreshed": {"at": built, "latest": ds["latest"],
                                 "new": sum(bool(x.get("late")) for x in st.reasons.feed), "elapsed_sec": elapsed}}
     else:
@@ -288,6 +294,9 @@ def main() -> int:
             status["margin_history"] = history["record"]
         if disc_rec:
             status["disclosure_history"] = disc_rec
+        if short_rec:
+            status["short_history"] = short_rec
+        status["vix"] = vix_note
     if fetched_blob and extras_blob:
         # 残した取得結果の名前（Actions のキャッシュに置くときの名前）を実行記録に書く。
         # should_build.py は、これがある大引けのデータにだけ開示だけの更新を行う
@@ -403,6 +412,55 @@ def _reaction(args, key: bytes, st, ex, now: pd.Timestamp, theme_moves: dict | N
     except Exception:
         logger.exception("開示への市場の反応を作れませんでした（反応なしで公開します）")
         return None, rec
+
+
+def _short_selling(args, key: bytes, record: bool):
+    """東証全体の空売り比率。履歴を読み（毎回）、record なら JPX に載っている日次・月次のまだ無い分を書き足す
+    （大引け後の全体の更新だけ）。戻り値は (画面用の要約か None, 実行記録用の要約か None)。
+
+    補助の情報なので、取れない・読めないときも公開は止めない。17:18 の回でその日の分がまだ載っていなければ
+    書かずに終わり、次の大引け後の回が（JPX に約6日分残っているうちに）埋める。
+    """
+    folder = Path(args.short_history)
+    rec = None
+    if record:
+        try:
+            rec = short_history.record(folder, key)
+            logger.info("short history: %s", json.dumps(rec, ensure_ascii=False))
+        except Exception as e:
+            logger.exception("空売り比率の履歴に書き足せませんでした（次の大引け後の回で埋めます）")
+            rec = {"error": str(e)}
+    try:
+        return short_history.for_screen(short_history.load(folder, key)), rec
+    except Exception:
+        logger.exception("空売り比率の履歴を読めませんでした（空売り比率なしで公開します）")
+        return None, rec
+
+
+def _vix(args, now: datetime):
+    """VIX の3つの状態（確定した足だけ）。開示だけの更新でも取り直す（Yahoo に1回だけアクセスする）。
+
+    開示だけの更新は株価を取り直さないが、VIX は翌朝 06:15 JST ごろに前日の米国の足が確定するので、
+    夕方に取った分を使い回すと、朝の更新では1日古くなる。取れなくても公開は止めない（画面に「取得できず」）。
+    戻り値は (画面用の要約か None, 実行記録用の短い文字列)。
+    """
+    cache = Path(args.cache).with_name("vix.pkl") if args.cache else None
+    try:
+        if cache and cache.exists():
+            bars = pd.read_pickle(cache)
+        else:
+            bars = fetch.fetch_ohlc("^VIX")
+            if cache:
+                pd.to_pickle(bars, cache)
+        out = vix.states(bars, now)
+        if out is None:
+            return None, "確定した足が足りません"
+        logger.info("vix: %s macd %s vortex %s sar %s", out["date"], out["macd"]["state"],
+                    out["vortex"]["state"], out["sar"]["state"])
+        return out, out["date"]
+    except Exception as e:
+        logger.exception("VIX を取得・計算できませんでした（VIX なしで公開します）")
+        return None, f"取得できず: {e}"[:200]
 
 
 def _disclosure_start(dates: pd.DatetimeIndex, now: pd.Timestamp):

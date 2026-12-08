@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, paths, useData } from "../data";
 import { Card, Delta, DiscChip, ErrorBox, Icon, Loading, RankBadge, RowMarks, Disclaimer, SessionBadge, SessionNote, THEME_WINDOW, ThemeBadges, ThemeChip, WHY_LABEL, WhyNote } from "../components/ui";
 import Spark from "../components/Spark";
+import { PerCard, ShortSellingCard, VixCard } from "../components/Gauges";
 import { mdDate, mdTime, num, pct, slashDate, yen } from "../format";
 import { flag, go, setFlag } from "../router";
 import type { Home as HomeData, StockRow, Why } from "../types";
@@ -61,6 +62,9 @@ export default function Home({ onGuide }: { onGuide: () => void }) {
           {/* 登録があれば、自分の銘柄を最初に見せる（無いうちは下に案内だけ出す） */}
           {data.watchlist.length > 0 && <WatchCard rows={data.watchlist} />}
           <MarketCard data={data} />
+          <PerCard data={data} />
+          <ShortSellingCard s={data.short_selling} />
+          <VixCard v={data.vix} />
           <ThemesCard themes={data.themes} />
           <MoversCard data={data} />
           <UpcomingCard data={data} />

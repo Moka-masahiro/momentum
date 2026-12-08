@@ -17,8 +17,9 @@ import fetch  # noqa: E402
 import margin_history  # noqa: E402
 import market_days  # noqa: E402
 import secure  # noqa: E402
+import short_history  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, indicators as ind, reaction, reasons as rsn, signals as sig, themes  # noqa: E402
+from momentum import data, export, indicators as ind, reaction, reasons as rsn, signals as sig, themes, vix  # noqa: E402
 
 
 def _frames(closes: list[float], flat_days: set[int] = frozenset()):
@@ -1137,6 +1138,194 @@ def test_disclosure_feed_keeps_recent_days_with_their_own_moves():
     c = p.close["1005"]
     assert abs(got["1005"]["ret"] - round((c.iloc[-3] / c.iloc[-4] - 1) * 100, 2)) < 1e-9
 
+
+
+# --- 東証全体の空売り比率 ------------------------------------------------------------------
+
+# pypdf で読んだ日次の PDF（2026-12-08 分）の文字の形。日本語は文字化けするので記号に置き換えてある
+_SHORT_PDF_TEXT = """ ?????W?v?i?????j
+2026/12/8
+?i???j?????،??????
+(a)
+??
+(a)/(d)
+2026?N12??8?? 4,707,338 56.3% 2,869,279 34.3% 788,719 9.4% 8,365,336
+?i???P?j???l?͊O??????
+"""
+
+
+def _short_key():
+    return secure.derive_key("test-passphrase", {"salt": "AAAAAAAAAAAAAAAAAAAAAA==", "iterations": 1000})
+
+
+def test_short_selling_pdf_row_is_read_and_checked():
+    row = fetch.parse_short_selling(_SHORT_PDF_TEXT)
+    assert (row["a"], row["b"], row["c"], row["d"], row["printed"]) == (4707338, 2869279, 788719, 8365336, "2026-12-08")
+    assert round(fetch.short_selling_ratio(row), 1) == 43.7          # JPX の画面での答え合わせ: 12/8 は 43.7%
+    jan = {"a": 87652225, "b": 42926015, "c": 11327688, "d": 141905928}   # 2026年1月の月次
+    assert round(fetch.short_selling_ratio(jan), 1) == 38.2
+    # 合計が合わない（列の並びが変わった・読み違えた）・数字の行が無いときは読まない
+    for bad in (_SHORT_PDF_TEXT.replace("8,365,336", "9,365,336"), "2026/12/8\nno numbers"):
+        try:
+            fetch.parse_short_selling(bad)
+            raise AssertionError("読めないはずの PDF を読んだ")
+        except ValueError:
+            pass
+
+
+def test_short_history_fills_what_jpx_has_and_skips_unpublished_days():
+    import tempfile
+    key = _short_key()
+    base = "https://www.jpx.co.jp/x/"
+    daily = {"2026-12-08": base + "261208-m.pdf", "2026-12-07": base + "261207-m.pdf", "2026-12-04": base + "261204-m.pdf"}
+    monthly = {"2026-11": base + "2611.pdf", "2026-10": base + "2610.pdf"}
+    rows = {"261208-m.pdf": (4707338, 2869279, 788719, 8365336, "2026-12-08"),
+            "261207-m.pdf": (5000000, 3200000, 800000, 9000000, "2026-12-07"),
+            "261204-m.pdf": (5000000, 3200000, 800000, 9000000, "2026-12-03"),     # 中身の日付が合わない
+            "2611.pdf": (110280502, 57660953, 14488966, 182430421, "2026-12-07"),
+            "2610.pdf": (1, 1, 1, 3, None)}
+    calls = []
+
+    def fake_pdf(url, timeout=60):
+        calls.append(url.rsplit("/", 1)[-1])
+        a, b, c, d, printed = rows[url.rsplit("/", 1)[-1]]
+        return {"a": a, "b": b, "c": c, "d": d, "printed": printed}
+
+    orig = (fetch.short_selling_links, fetch.fetch_short_selling_pdf)
+    try:
+        listing = {"daily": dict(daily), "monthly": monthly}
+        fetch.short_selling_links = lambda kind="daily", timeout=60: listing[kind]
+        fetch.fetch_short_selling_pdf = fake_pdf
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            # 17:18 の回で、その日の分がまだ載っていない（12/8 が一覧に無い）: 書ける日だけ書き、失敗にはしない
+            del listing["daily"]["2026-12-08"]
+            rec = short_history.record(folder, key)
+            assert rec["saved"] == ["2026-10", "2026-11", "2026-12-07"] and list(rec["failed"]) == ["2026-12-04"]
+            assert (rec["days"], rec["months"], rec["last"]) == (1, 2, "2026-12-07")
+            # 次の回: 載った日だけ取る（残した日・月は取り直さない）
+            listing["daily"]["2026-12-08"] = daily["2026-12-08"]
+            calls.clear()
+            rec = short_history.record(folder, key)
+            assert rec["saved"] == ["2026-12-08"] and sorted(calls) == ["261204-m.pdf", "261208-m.pdf"]
+            assert short_history.names(folder) == (["2026-12-07", "2026-12-08"], ["2026-10", "2026-11"])
+            # 一覧のページが読めなくても止まらない
+            fetch.short_selling_links = lambda kind="daily", timeout=60: (_ for _ in ()).throw(RuntimeError("down"))
+            rec = short_history.record(folder, key)
+            assert rec["saved"] == [] and set(rec["failed"]) == {"daily_list", "monthly_list"}
+            # 画面用: 最新日・比べる日・推移・その年の月ごとの範囲
+            scr = short_history.for_screen(short_history.load(folder, key))
+            assert (scr["date"], scr["ratio"], scr["prev_date"], scr["prev_ratio"]) == ("2026-12-08", 43.7, "2026-12-07", 44.4)
+            assert scr["change"] == -0.7 and scr["days"] == 2 and scr["series"]["dates"] == ["2026-12-07", "2026-12-08"]
+            assert scr["year"] == 2026 and [m["month"] for m in scr["months"]] == ["2026-10", "2026-11"]
+            assert (scr["month_min"], scr["month_max"]) == (39.5, 66.7)
+            # 別の合言葉で書いたファイルは読めないので飛ばす
+            other = secure.derive_key("another-passphrase", {"salt": "AAAAAAAAAAAAAAAAAAAAAA==", "iterations": 1000})
+            short_history.save(folder, "2026-12-09", {"a": 1, "b": 1, "c": 1, "d": 3}, other)
+            assert list(short_history.load(folder, key)["daily"]) == ["2026-12-07", "2026-12-08"]
+    finally:
+        fetch.short_selling_links, fetch.fetch_short_selling_pdf = orig
+
+
+def test_short_history_screen_rounds_once_and_falls_back_to_last_year_in_january():
+    # 36.349% は 36.3（2桁で丸めてから1桁にすると 36.4 になってしまう）
+    hist = {"daily": {"2027-01-05": {"a": 63651, "b": 36349, "c": 0, "d": 100000}},
+            "monthly": {"2026-11": {"a": 1, "b": 1, "c": 0, "d": 2}, "2026-12": {"a": 3, "b": 1, "c": 0, "d": 4}}}
+    scr = short_history.for_screen(hist)
+    assert scr["ratio"] == 36.3 and scr["prev_date"] is None and scr["change"] is None
+    # 1月はその年の月次がまだ無いので、前の年の月ごとの比率と並べる
+    assert scr["year"] == 2026 and [m["month"] for m in scr["months"]] == ["2026-11", "2026-12"]
+    assert short_history.for_screen({"daily": {}, "monthly": {}}) is None
+    assert short_history.for_screen({"daily": hist["daily"], "monthly": {}})["year"] is None
+
+
+def test_short_history_is_not_written_unless_recording():
+    import tempfile
+    from types import SimpleNamespace
+    key = _short_key()
+    with tempfile.TemporaryDirectory() as tmp:
+        short_history.save(Path(tmp), "2026-12-07", {"a": 5, "b": 3, "c": 1, "d": 9}, key)
+        orig = fetch.short_selling_links
+        try:
+            fetch.short_selling_links = lambda kind="daily", timeout=60: (_ for _ in ()).throw(AssertionError("JPX に行った"))
+            scr, rec = build._short_selling(SimpleNamespace(short_history=tmp), key, record=False)
+        finally:
+            fetch.short_selling_links = orig
+        assert rec is None and scr["date"] == "2026-12-07" and scr["ratio"] == 44.4
+        assert short_history.names(Path(tmp))[0] == ["2026-12-07"]
+        # 履歴が無いフォルダーでも止まらない
+        assert build._short_selling(SimpleNamespace(short_history=str(Path(tmp) / "none")), key, record=False) == (None, None)
+
+
+# --- VIX ----------------------------------------------------------------------------------
+
+def _vix_bars(closes, start="2026-01-05", tz="America/Chicago"):
+    """yfinance の ^VIX と同じ形（index は America/Chicago の0時）。高値・安値は終値の上下に振る。"""
+    idx = pd.bdate_range(start, periods=len(closes)).tz_localize(tz)
+    c = pd.Series(closes, index=idx, dtype=float)
+    return pd.DataFrame({"Open": c, "High": c * 1.03, "Low": c * 0.97, "Close": c})
+
+
+def test_vix_uses_only_bars_closed_in_new_york():
+    from datetime import datetime, timezone, timedelta
+    jst = timezone(timedelta(hours=9))
+    bars = _vix_bars([20.0] * 5, start="2026-12-02")          # 12/2〜12/8
+    last = lambda now: vix.confirmed(bars, now).index[-1].strftime("%Y-%m-%d")  # noqa: E731
+    # 17:18 JST の更新: 米国東部は同じ日の 03:18。その日の足は途中なので捨てる
+    assert last(datetime(2026, 12, 8, 17, 18, tzinfo=jst)) == "2026-12-07"
+    # 冬（EST）: 16:15 ET = 06:15 JST。06:20 なら確定、06:10 ならまだ
+    assert last(datetime(2026, 12, 9, 6, 20, tzinfo=jst)) == "2026-12-08"
+    assert last(datetime(2026, 12, 9, 6, 10, tzinfo=jst)) == "2026-12-07"
+    # 夏（EDT）: 16:15 ET = 05:15 JST
+    summer = _vix_bars([20.0] * 3, start="2026-07-06")        # 7/6〜7/8
+    assert vix.confirmed(summer, datetime(2026, 7, 9, 5, 20, tzinfo=jst)).index[-1].strftime("%Y-%m-%d") == "2026-07-08"
+    assert vix.confirmed(summer, datetime(2026, 7, 9, 5, 10, tzinfo=jst)).index[-1].strftime("%Y-%m-%d") == "2026-07-07"
+    # 日付だけになり、タイムゾーンは外れる
+    assert vix.confirmed(bars, datetime(2026, 12, 20, tzinfo=jst)).index.tz is None
+
+
+def test_vix_states_report_the_current_cross_and_when_it_started():
+    from datetime import datetime, timezone, timedelta
+    # 120日かけて 15 → 35 に上げ、そのあと 20日かけて 25 まで下げる
+    closes = list(np.linspace(15, 35, 120)) + list(np.linspace(34.5, 25, 20))
+    bars = _vix_bars(closes)
+    now = datetime(2027, 1, 1, tzinfo=timezone(timedelta(hours=9)))
+    st = vix.states(bars, now)
+    b = vix.confirmed(bars, now)
+    m, sig = vix.macd(b["Close"])
+    vp, vm = vix.vortex(b["High"], b["Low"], b["Close"])
+    assert st["date"] == b.index[-1].strftime("%Y-%m-%d") and st["bars"] == 140
+    # MACD: 下げに入ってシグナルを下回る。切り替わりは「MACD < シグナル」が続く最初の足
+    assert st["macd"]["state"] == "dead" and st["macd"]["a"] < st["macd"]["b"]
+    first = next(d for d in reversed(m.index) if not (m[d] < sig[d]))
+    pos = list(m.index).index(first) + 1
+    assert st["macd"]["since"] == m.index[pos].strftime("%Y-%m-%d") and st["macd"]["ago"] == 139 - pos
+    assert abs(st["macd"]["diff"] - (m.iloc[-1] - sig.iloc[-1])) < 1e-3
+    # Vortex（期間12）も下げで VI- が上
+    assert st["vortex"]["state"] == "dead" and abs(st["vortex"]["a"] - vp.iloc[-1]) < 1e-3
+    assert vp.iloc[:12].isna().all() and vp.iloc[12:].notna().all()          # 前日の値を使うので、13本目から
+    # パラボリックは下げに転じて終値の上に来る。画面に出すのは20日線との上下（この例では、まだ20日線の下）
+    sar, ma = vix.psar(b["High"], b["Low"]), b["Close"].rolling(20).mean()
+    assert st["sar"]["sar"] > b["Close"].iloc[-1] and st["sar"]["state"] == "below" and st["sar"]["sar"] < st["sar"]["ma"]
+    above = (sar > ma)[ma.notna()]
+    at = above.index.get_loc(pd.Timestamp(st["sar"]["since"]))
+    assert not above.iloc[at:].any() and above.iloc[at - 1] and st["sar"]["ago"] == len(above) - 1 - at
+    # 急騰のあと: 20日線が追いつかないので、パラボリックが20日線より上
+    spike = [15.0] * 100 + list(np.linspace(16, 45, 8)) + list(np.linspace(43, 30, 4))
+    st2 = vix.states(_vix_bars(spike), now)
+    assert st2["sar"]["state"] == "above" and st2["sar"]["sar"] > st2["sar"]["ma"]
+    # 足りないとき
+    assert vix.states(_vix_bars([20.0] * 30), now) is None
+
+
+def test_psar_flips_with_the_trend():
+    idx = pd.bdate_range("2026-01-05", periods=60)
+    up = pd.Series(np.linspace(10, 30, 30).tolist() + np.linspace(29, 12, 30).tolist(), index=idx)
+    sar = vix.psar(up * 1.01, up * 0.99)
+    assert (sar.iloc[5:30] < up.iloc[5:30]).all()          # 上げの間は下に
+    assert (sar.iloc[-10:] > up.iloc[-10:]).all()          # 下げに転じたら上に
+    # 加速の上限: 長い上げでも SAR は安値を超えない
+    assert (sar.iloc[1:30] <= (up * 0.99).iloc[1:30] + 1e-9).all()
 
 if __name__ == "__main__":
     failed = 0

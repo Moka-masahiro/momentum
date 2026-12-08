@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node src/eps.test.ts"
   },
   "dependencies": {
     "lightweight-charts": "^5.0.8",

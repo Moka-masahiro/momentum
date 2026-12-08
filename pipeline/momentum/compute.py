@@ -43,6 +43,8 @@ class State:
     themes: dict | None = None            # テーマごとの値動きと売買代金（themes.compute。作れなければ None）
     margin_history: dict = field(default_factory=dict)   # 信用残の履歴 {申込日: 表（index=code）}（build.py が入れる）
     reaction: object | None = None        # 開示への市場の反応（reaction.Reaction。作れなければ None）
+    short_selling: dict | None = None     # 東証全体の空売り比率（short_history.for_screen。build.py が入れる）
+    vix: dict | None = None               # VIX の3つの状態（vix.states。build.py が入れる。取れなければ None）
 
     @property
     def as_of(self) -> str:

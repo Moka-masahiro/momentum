@@ -553,3 +553,78 @@ def _as_of(raw: pd.DataFrame) -> str | None:
         if m:
             return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
     return None
+
+
+# --- 空売り集計（東証全体。値動きの理由とは別に、ホームの「空売り比率」に使う） -------------------
+# JPX「空売り集計」。日次（YYMMDD-m.pdf が市場全体）は直近6日分ほどだけが index.html に、月次（YYMM.pdf）は 01.html に載る。
+# どの PDF も表は1行で、実注文(a)・空売り 価格規制あり(b)・価格規制なし(c)・合計(d)（百万円）と、それぞれの比率。
+# pypdf では日本語が文字化けするが、数字はきれいに取れる。JPX の robots.txt はすべて許可（2026-12-08 に確認）
+SHORT_SELLING_BASE = "https://www.jpx.co.jp/markets/statistics-equities/short-selling/"
+SHORT_SELLING_DAILY = r"\d{6}-m\.pdf"
+SHORT_SELLING_MONTHLY = r"\d{4}\.pdf"
+_SHORT_SELLING_ROW = re.compile(
+    r"([\d,]+)\s+([\d.]+)%\s+([\d,]+)\s+([\d.]+)%\s+([\d,]+)\s+([\d.]+)%\s+([\d,]+)")
+
+
+def parse_short_selling(text: str) -> dict:
+    """空売り集計の PDF の文字から a・b・c・d（百万円）を読む。a+b+c が d に合わなければ例外（形式が変わった）。"""
+    m = _SHORT_SELLING_ROW.search(text)
+    if not m:
+        raise ValueError("空売り集計の数字の行が見つかりません（形式が変わった可能性）")
+    a, b, c, d = (int(m.group(i).replace(",", "")) for i in (1, 3, 5, 7))
+    if d <= 0 or abs(a + b + c - d) > max(3, d * 1e-6):     # 百万円未満の丸めの分だけ許す
+        raise ValueError(f"空売り集計の合計が合いません（{a}+{b}+{c} と {d}）")
+    printed = re.search(r"(\d{4})/(\d{1,2})/(\d{1,2})", text)     # 表の上の日付（日次は売買日、月次は作成日）
+    return {"a": a, "b": b, "c": c, "d": d,
+            "printed": f"{printed.group(1)}-{int(printed.group(2)):02d}-{int(printed.group(3)):02d}" if printed else None}
+
+
+def short_selling_ratio(row: dict) -> float:
+    """空売り比率（%）= (b + c) / d。価格規制あり・なしの空売りの合計が、売りの合計に占める割合。"""
+    return (row["b"] + row["c"]) / row["d"] * 100
+
+
+def short_selling_links(kind: str = "daily", timeout: int = 60) -> dict[str, str]:
+    """JPX に載っている空売り集計の PDF {日付: URL}。daily は {YYYY-MM-DD: …}（直近6日分ほど）、
+    monthly は {YYYY-MM: …}（01.html に載っている月）。ファイル名から日付を取る。"""
+    page, pattern = (("index.html", SHORT_SELLING_DAILY) if kind == "daily" else ("01.html", SHORT_SELLING_MONTHLY))
+    text = _get(SHORT_SELLING_BASE + page, timeout).decode("utf-8", "replace")
+    out = {}
+    for href in dict.fromkeys(re.findall(rf'href="([^"]*/{pattern})"', text)):
+        name = href.rsplit("/", 1)[-1]
+        url = href if href.startswith("http") else "https://www.jpx.co.jp" + href
+        if kind == "daily":
+            out[f"20{name[0:2]}-{name[2:4]}-{name[4:6]}"] = url
+        else:
+            out[f"20{name[0:2]}-{name[2:4]}"] = url
+    return dict(sorted(out.items(), reverse=True))
+
+
+def fetch_short_selling_pdf(url: str, timeout: int = 60) -> dict:
+    """空売り集計の PDF を1つ読む（a・b・c・d）。"""
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(_get(url, timeout)))
+    return parse_short_selling("\n".join(page.extract_text() or "" for page in reader.pages))
+
+
+def fetch_ohlc(symbol: str, period: str = PERIOD) -> pd.DataFrame:
+    """日足の始値・高値・安値・終値（index は yfinance が返すまま。タイムゾーン付き）。取れなければ例外。
+
+    VIX（^VIX）用。確定した足だけを使う判断は momentum/vix.py が時刻を見て行う。
+    """
+    import yfinance as yf
+
+    last = None
+    for wait in (0,) + RETRY_WAITS[:1]:
+        if wait:
+            time.sleep(wait)
+        try:
+            h = yf.Ticker(symbol).history(period=period, interval="1d", auto_adjust=False)
+        except Exception as e:
+            last = e
+            logger.warning("ohlc %s failed: %s", symbol, e)
+            continue
+        if h is not None and not h.empty:
+            return h[["Open", "High", "Low", "Close"]].dropna()
+    raise RuntimeError(f"{symbol} の日足を取得できませんでした（{last}）")

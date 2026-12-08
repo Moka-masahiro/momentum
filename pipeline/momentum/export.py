@@ -174,6 +174,10 @@ def _home(st: State, rows: dict, market: dict, built_at: str, margin: dict) -> d
         "reasons": _finite(st.reasons.status) if st.reasons else None,
         # 全銘柄を合計した制度信用倍率と、売り長の銘柄数（None = 信用残を取れなかった）
         "margin": {"date": margin["date"], **margin["summary"]} if margin["summary"] else None,
+        # 東証全体の空売り比率（JPX 空売り集計。None = 履歴が無い・読めなかった）
+        "short_selling": st.short_selling,
+        # VIX の3つの状態（確定した足だけ。None = 取得できなかった）
+        "vix": st.vix,
         # そろって上げているテーマ（売買代金も膨らんでいるものが先。None = テーマを作れなかった）
         "themes": _home_themes(st, rows),
         "signals": {

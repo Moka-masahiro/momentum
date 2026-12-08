@@ -386,6 +386,8 @@ export interface Home {
   reasons?: ReasonStatus | null;    // 値動きの理由の材料の取得状況（古いデータには無い）
   margin?: (MarginSummary & { date: string | null }) | null;   // 全銘柄を合計した制度信用倍率（古いデータには無い）
   themes?: HomeTheme[] | null;      // そろって上げているテーマ（null = 作れなかった。古いデータには無い）
+  short_selling?: ShortSelling | null;   // 東証全体の空売り比率（null = 履歴が無い。古いデータには無い）
+  vix?: VixStates | null;               // VIX の3つの状態（null = 取得できなかった。古いデータには無い）
   watchlist: StockRow[];
   movers: StockRow[];               // 流動性のある銘柄のうち、理由の付いたもの（画面側で作る）
   upcoming?: StockRow[];            // これからの材料のある銘柄（画面側で作る。古いデータでは undefined）
@@ -579,4 +581,39 @@ export interface EngineStatus {
   as_of: string | null;
   computed_at: string | null;
   elapsed_sec: number | null;
+}
+
+/** 東証全体の空売り比率（JPX 空売り集計。比率 = 空売り（価格規制あり＋なし）÷ 売りの合計、%） */
+export interface ShortSelling {
+  date: string;                 // 最新の売買日
+  ratio: number;
+  prev_date: string | null;     // 比べる日（残っている1つ前の日。取り逃した日があれば前日ではない）
+  prev_ratio: number | null;
+  change: number | null;        // ratio − prev_ratio（ポイント）
+  days: number;                 // 残っている日数
+  first: string;
+  series: Series;
+  year: number | null;          // 月ごとの比率の年（その年の月次がまだ無い1月は前の年）
+  months: { month: string; ratio: number }[];
+  month_min: number | null;
+  month_max: number | null;
+}
+
+/** 2本の線のクロスの状態（MACD とシグナル、VI+ と VI-） */
+export interface VixCross {
+  a: number | null;             // MACD / VI+
+  b: number | null;             // シグナル / VI-
+  diff: number | null;          // a − b
+  state: "golden" | "dead";
+  since: string | null;         // いまの状態になった最初の足の日付（記録のある範囲ずっと同じなら null）
+  ago: number | null;           // その足が、最新の足の何本前か（VIX の取引日で数える）
+}
+
+export interface VixStates {
+  date: string;                 // 計算に使った最後の確定した足の日付（米国の日付）
+  close: number | null;
+  bars: number;
+  macd: VixCross;
+  vortex: VixCross;
+  sar: { sar: number | null; ma: number | null; state: "above" | "below"; since: string | null; ago: number | null };
 }
