@@ -388,6 +388,9 @@ export interface Home {
   themes?: HomeTheme[] | null;      // そろって上げているテーマ（null = 作れなかった。古いデータには無い）
   short_selling?: ShortSelling | null;   // 東証全体の空売り比率（null = 履歴が無い。古いデータには無い）
   vix?: VixStates | null;               // VIX の3つの状態（null = 取得できなかった。古いデータには無い）
+  temperature?: Temperature | null;     // 相場の温度（null = 作れなかった。古いデータには無い）
+  short_positions?: ShortPosSummary | null;   // 機関の空売り残高の一覧の入口（null = 記録が無い。古いデータには無い）
+  flags?: FlagSummary | null;           // 規制・注意の対象の一覧の入口（null = 取得できなかった。古いデータには無い）
   watchlist: StockRow[];
   movers: StockRow[];               // 流動性のある銘柄のうち、理由の付いたもの（画面側で作る）
   upcoming?: StockRow[];            // これからの材料のある銘柄（画面側で作る。古いデータでは undefined）
@@ -523,6 +526,7 @@ export interface StockDetail extends StockRow {
   reason?: Reason | null;          // 古いデータには無い
   themes?: { name: string; state: ThemeState | null; flow: boolean }[];   // この銘柄が入っているテーマ
   margin_hist?: StockMarginHist | null;   // 信用残の推移（古いデータには無い）
+  short_positions?: StockShortPos | null; // 機関の空売り残高の内訳と推移（null = 報告が無い。古いデータには無い）
   disclosures?: Disclosure[];      // 直近30日の開示（新しい順）
   metrics: Metrics;
   radar: { key: string; label: string; value: number | null }[];
@@ -617,3 +621,103 @@ export interface VixStates {
   vortex: VixCross;
   sar: { sar: number | null; ma: number | null; state: "above" | "below"; since: string | null; ago: number | null };
 }
+
+/* ---------- 相場の温度（pipeline/momentum/temperature.py） ---------- */
+
+interface TempRange {
+  min: number | null;
+  max: number | null;
+  min_date: string;
+  max_date: string;
+  from: string;                 // 範囲を数えた最初の日
+  days: number;                 // 範囲を数えた日数
+}
+
+export interface Temperature {
+  adr?: TempRange & {
+    date: string;
+    value: number | null;       // 騰落レシオ（%）
+    prev_date: string;
+    prev: number | null;
+    change: number | null;      // 小数1桁どうしの差（ポイント）
+    up: number;                 // 25日間の値上がり銘柄数の合計
+    down: number;
+    stocks: number;             // 対象（プライム）の銘柄数
+    series: Series;             // 直近60日
+  };
+  dev?: TempRange & {
+    date: string;
+    value: number | null;       // 乖離率（%）
+    close: number | null;
+    ma25: number | null;
+    series: Series;
+  };
+}
+
+/* ---------- 機関の空売り残高（pipeline/short_positions.py） ---------- */
+
+export interface ShortPosSummary {
+  first: string;                // 記録の始まり（公表日）
+  last: string;                 // 最も新しい公表日
+  days: number;
+  calc_last: string;            // 最も新しい計算日
+  stocks: number;               // 残高のある銘柄数
+  changed: number;              // 最も新しい公表日に報告のあった銘柄数
+}
+
+/** [code, 合計（%）, 機関数, 直近の公表日の増減（ポイント。報告が無ければ null）, 増減した機関名（3つまで）, 増減した機関数] */
+export type ShortPosRow = [string, number, number, number | null, string[], number];
+
+export interface ShortPosDoc {
+  first: string;
+  last: string;
+  days: number;
+  calc_last: string;
+  latest: { date: string; reports: number; calc_from: string; calc_to: string };
+  excluded: number;             // ETF など、このアプリの対象でないので除いた銘柄数
+  series_from: string | null;   // 推移を出し始める公表日（記録の最初の5日分は出さない）
+  rows: ShortPosRow[];
+}
+
+export interface ShortPosReport {
+  holder: string;
+  ratio: number;                // 報告の割合（%）
+  prev: number | null;          // 直近の割合（null = 0.5% に届いて初めての報告）
+  change: number;
+  calc_date: string;
+  first: boolean;
+  end: boolean;                 // 0.5% 未満になった（終了の報告）
+}
+
+export interface StockShortPos {
+  total: number;
+  holders: { holder: string; ratio: number; calc_date: string; prev: number | null; day: string }[];
+  latest: ShortPosReport[];     // 最も新しい公表日に載った、この銘柄の報告
+  series: Series;               // 公表日ごとの合計（%）
+  first: string;
+  last: string;
+  days: number;
+  calc_last: string;
+}
+
+export interface ShortsResponse { as_of: string; data: ShortPosDoc | null }
+
+/* ---------- 規制・注意の対象（pipeline/flag_history.py） ---------- */
+
+export interface FlagSummary {
+  date: string;                 // 申込日
+  prev_date: string | null;     // 比べた前の申込日（null = 前の記録が無い）
+  counts: Record<string, number>;
+  new_counts: Record<string, number>;
+  stocks: number;
+}
+
+export interface FlagDoc extends FlagSummary {
+  days: number;
+  first: string;
+  excluded: number;             // ETF など、このアプリの対象でないので除いた件数
+  gone: number;                 // 前の申込日にあって、この日に無くなった銘柄数
+  items: [string, string, string][];   // [code, 印, 新しく付いた印]
+}
+
+export interface FlagsResponse { as_of: string; data: FlagDoc | null }

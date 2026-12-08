@@ -9,7 +9,8 @@ import { histSpan, mdDate, mdTime, num, pct, shares, signed, yen, yenLarge } fro
 import { METRICS, RANK_TEXT, type MetricInfo } from "../metrics";
 import { back, go, rememberStock } from "../router";
 import { RxLine } from "../components/Reaction";
-import type { Disclosure, Margin, Reason, Report, StockDetail, StockMarginHist, StockSignal } from "../types";
+import type { Disclosure, Margin, Reason, Report, StockDetail, StockMarginHist, StockShortPos, StockSignal } from "../types";
+import Spark from "../components/Spark";
 
 export default function Stock({ code }: { code: string }) {
   const { data, error, loading, reload } = useData<StockDetail>(paths.stock(code), () => api.stock(code));
@@ -49,6 +50,7 @@ export default function Stock({ code }: { code: string }) {
           <Summary d={data} />
           <ReasonCard d={data} />
           {data.margin_hist && <MarginHistCard h={data.margin_hist} />}
+          {data.short_positions && <ShortPosCard s={data.short_positions} />}
           <MetricsCard d={data} onOpen={setSheet} />
           <RadarCard d={data} />
           <Card icon="trend" title="モメンタム度推移 × 日足" guide="chart" sub="上段=株価、下段=モメンタム度（0〜100）。指で触れた日の値が上に出ます">
@@ -225,7 +227,7 @@ function ReasonCard({ d }: { d: StockDetail }) {
             <td>{r.vr != null ? `${num(r.vr, 1)}倍` : "—"}</td>
           </tr>
           <tr>
-            <td>機関の空売り残高</td>
+            <td>機関の空売り残高（直近5日に届いた報告）</td>
             <td style={{ whiteSpace: "normal" }}>
               {r.short ? `${num(r.short.now, 2)}%（前回 ${num(r.short.prev, 2)}%・${r.short.holders}社）` : "報告なし"}
             </td>
@@ -246,7 +248,8 @@ function ReasonCard({ d }: { d: StockDetail }) {
       <p className="note mt-2">
         ニュースは会社の適時開示だけで、新聞報道・アナリストの格付け・テーマ買いは含みません。
         需給の手がかりは状況証拠で、原因の証明ではありません。
-        機関の空売り残高は、発行済株式の0.5%以上を空売りしている機関の報告分{r.short ? `（${mdDate(r.short.date)} 計算分まで）` : ""}。
+        機関の空売り残高は、発行済株式の0.5%以上を空売りしている機関の報告のうち、直近5日に届いた分の合計{r.short ? `（${mdDate(r.short.date)} 計算分まで）` : ""}
+        {d.short_positions ? "。報告をためて機関ごとに足した残高は、下の「機関の空売り残高」にあります" : ""}。
         {r.margin && `信用残は ${mdDate(r.margin.date)} 申込み時点（JPX・毎日16時公表）で、日数は直前20日平均の出来高の何日分か。`}
         {r.margin?.std_buy != null && "制度信用倍率は、一般信用（証券会社ごとの無期限・1日信用など）を除いた制度信用だけの買い残÷売り残。"}
         逆日歩は権利取りの時期に優待目当てでも付くため、判定には使わず表示だけにしています（週末や祝日をまたぐ日は、その日数分の額になります）。
@@ -295,6 +298,68 @@ function MarginRows({ m }: { m: Margin }) {
         </>
       )}
     </>
+  );
+}
+
+/* ---------- 機関の空売り残高（ためた報告） ---------- */
+
+/**
+ * 機関ごとの最新の報告を残高とした内訳と、公表日ごとの合計の推移（pipeline/short_positions.py）。
+ * 値動きの理由の表の「直近5日に届いた報告」とは数え方が違う（こちらは記録を始めた日からためた分）。
+ */
+function ShortPosCard({ s }: { s: StockShortPos }) {
+  const pts = s.series.values.filter((v) => v != null).length;
+  return (
+    <Card icon="trend" title="機関の空売り残高" aside={`${mdDate(s.first)} からの記録`}
+      sub={`発行済株式の0.5%以上の報告分・${mdDate(s.calc_last)} 計算分まで`}>
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="note !text-[11px]">合計（{s.holders.length}社）</div>
+          <div className="text-[26px] font-extrabold leading-none num">{num(s.total, 2)}<span className="text-[14px] t-2 ml-0.5">%</span></div>
+        </div>
+        {pts >= 2 && (
+          <div className="text-right">
+            <Spark series={s.series} width={130} height={40} color="var(--accent)" />
+            <div className="note !text-[10px]">公表日ごとの合計</div>
+          </div>
+        )}
+      </div>
+      {s.holders.length > 0 ? (
+        <table className="tbl mt-2">
+          <thead><tr><th>機関</th><th>割合</th><th>計算日</th></tr></thead>
+          <tbody>
+            {s.holders.map((h) => (
+              <tr key={h.holder}>
+                <td style={{ whiteSpace: "normal" }}>{h.holder}</td>
+                <td className="num">{num(h.ratio, 2)}%</td>
+                <td>{mdDate(h.calc_date)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="note mt-2">いま残高のある機関はありません（すべて0.5%未満になったという報告が来ています）。</p>
+      )}
+      {s.latest.length > 0 && (
+        <div className="tile mt-2">
+          <div className="text-[12px] t-2 mb-1">{mdDate(s.last)} に公表された報告</div>
+          {s.latest.map((x) => (
+            <div key={x.holder} className="text-[12.5px] leading-snug flex justify-between gap-2">
+              <span className="min-w-0">{x.holder}</span>
+              <span className="num shrink-0">
+                {x.prev == null ? "初めて" : `${num(x.prev, 2)}`}→{num(x.ratio, 2)}%（{signed(x.change, 2)}pt）{x.end ? "・0.5%未満になり対象外" : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="note mt-2">
+        JPX の公表ファイルには、その日に届いた報告しか載らないので、このアプリが報告を毎日ためて、機関ごとに最も新しい報告の割合を残高としています。
+        記録より前から変わっていない機関は入らないので、記録を始めてしばらくは少なめに出ます。
+        {pts < 2 ? " 推移の線は、記録の最初の5日分を除いて、点が2つ以上たまってから出ます。" : ""}
+        「初めて」は、0.5%に届いて初めての報告です。
+      </p>
+    </Card>
   );
 }
 

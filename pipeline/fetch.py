@@ -311,10 +311,28 @@ def _col(cells: dict[str, int], name: str, exact: bool = False) -> int:
     raise RuntimeError(f"列が見つかりません: {name}")
 
 
+def short_position_links(timeout: int = 60) -> dict[str, str]:
+    """JPX に載っている空売り残高のファイル {公表日 "2026-12-08": URL}（新しい日を先に）。
+
+    ファイル名の日付は公表日（2026-12-08 に確認: 20261208_Short_Positions.xls の計算日は 12/03〜12/07）。
+    ページには直近6営業日分ほどが載る。
+    """
+    links = _jpx_links(SHORT_PAGE, r"\d{8}_Short_Positions\.xlsx?", timeout)
+    out = {}
+    for u in links:
+        d = re.search(r"(\d{4})(\d{2})(\d{2})_Short", u)
+        out[f"{d.group(1)}-{d.group(2)}-{d.group(3)}"] = u
+    return dict(sorted(out.items(), reverse=True))
+
+
+def fetch_short_position_file(url: str, timeout: int = 60) -> pd.DataFrame:
+    """空売り残高のファイル1つ（その日に届いた報告）。列は parse_short_positions と同じ。"""
+    return parse_short_positions(_excel(url, timeout))
+
+
 def fetch_short_positions(timeout: int = 60) -> pd.DataFrame:
     """直近数日分の空売り残高の報告（発行済株式の0.5%以上の空売りをしている機関ごと）。"""
-    links = _jpx_links(SHORT_PAGE, r"\d{8}_Short_Positions\.xlsx?", timeout)
-    links = sorted(links, key=lambda u: re.search(r"(\d{8})_Short", u).group(1), reverse=True)[:SHORT_FILES]
+    links = list(short_position_links(timeout).values())[:SHORT_FILES]
     if not links:
         raise RuntimeError("空売り残高のファイルが見つかりません")
     parts = [parse_short_positions(_excel(u, timeout)) for u in links]

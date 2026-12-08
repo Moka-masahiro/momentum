@@ -18,8 +18,10 @@ import margin_history  # noqa: E402
 import market_days  # noqa: E402
 import secure  # noqa: E402
 import short_history  # noqa: E402
+import short_positions  # noqa: E402
+import flag_history  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, indicators as ind, reaction, reasons as rsn, signals as sig, themes, vix  # noqa: E402
+from momentum import data, export, indicators as ind, reaction, reasons as rsn, signals as sig, temperature, themes, vix  # noqa: E402
 
 
 def _frames(closes: list[float], flat_days: set[int] = frozenset()):
@@ -1326,6 +1328,171 @@ def test_psar_flips_with_the_trend():
     assert (sar.iloc[-10:] > up.iloc[-10:]).all()          # 下げに転じたら上に
     # 加速の上限: 長い上げでも SAR は安値を超えない
     assert (sar.iloc[1:30] <= (up * 0.99).iloc[1:30] + 1e-9).all()
+
+# --- 相場の温度 ---------------------------------------------------------------------------
+
+def test_temperature_counts_ups_and_downs_of_prime_stocks_only():
+    idx = pd.bdate_range("2026-01-05", periods=40)
+    n = len(idx)
+    up = [100.0 + i for i in range(n)]                                   # 毎日上げる
+    zig = [100.0 + (i % 2) for i in range(n)]                            # 上げ・下げを交互に
+    flat = [100.0] * n                                                   # 変わらない（数えない）
+    gap = [100.0 + i if i != 30 else np.nan for i in range(n)]           # 30日目は売買なし（その日と翌日は数えない）
+    close = pd.DataFrame({"A": up, "B": zig, "C": flat, "D": gap, "S": up}, index=idx)
+    master = pd.DataFrame({"market": ["プライム（内国株式）"] * 4 + ["スタンダード（内国株式）"]}, index=list("ABCDS"))
+    ratio, ups, downs, stocks = temperature.advance_decline(close, master)
+    assert stocks == 4                                                   # スタンダードの S は入らない
+    # 最後の25日（15〜39日目）を数え直す
+    d = close[list("ABCD")].diff().iloc[-25:]
+    assert ups.iloc[-1] == (d > 0).sum().sum() and downs.iloc[-1] == (d < 0).sum().sum()
+    assert abs(ratio.iloc[-1] - ups.iloc[-1] / downs.iloc[-1] * 100) < 1e-9
+    assert ratio.index[0] == idx[25]                                    # 最初の日（前日が無い）は数えない
+    # 乖離率: 24日 100 のあと 110 → 25日平均 100.4
+    ix = pd.Series([100.0] * 24 + [110.0], index=pd.bdate_range("2026-01-05", periods=25))
+    dev, ma = temperature.deviation(ix)
+    assert len(dev) == 1 and abs(ma.iloc[-1] - 100.4) < 1e-9 and abs(dev.iloc[-1] - (110 / 100.4 - 1) * 100) < 1e-9
+    out = temperature.compute(close, master, pd.concat([ix, pd.Series([100.4], index=[ix.index[-1] + pd.Timedelta(days=3)])]))
+    a = out["adr"]
+    assert a["date"] == "2026-02-27" and a["stocks"] == 4 and a["change"] == round(a["value"] - a["prev"], 1)
+    assert len(a["series"]["dates"]) == 15 and a["days"] == 15 and a["from"] == "2026-02-09"
+    assert out["dev"]["value"] is not None and out["dev"]["date"] == "2026-02-09"
+
+
+# --- 機関の空売り残高の履歴 -----------------------------------------------------------------
+
+def _pos(rows):
+    df = pd.DataFrame(rows, columns=short_positions.COLUMNS)
+    df["calc_date"] = pd.to_datetime(df["calc_date"])
+    df["prev_ratio"] = pd.to_numeric(df["prev_ratio"])
+    return df
+
+
+def test_short_positions_keep_the_latest_report_per_holder_and_drop_end_reports():
+    hist = {
+        "2026-12-01": _pos([["1111", "Alpha Ltd", "2026-11-27", 0.0100, 0.0080],
+                            ["1111", "ベータ証券", "2026-11-27", 0.0060, None],
+                            ["2222", "Alpha Ltd", "2026-11-28", 0.0070, 0.0060],
+                            ["9999", "Alpha Ltd", "2026-11-27", 0.0300, 0.0290]]),     # ETF など（対象外）
+        "2026-12-02": _pos([["1111", "Alpha  Ltd", "2026-11-30", 0.0040, 0.0100],     # 0.5%未満 = 終了（空白の揺れ）
+                            ["1111", "ベータ証券", "2026-11-30", 0.0090, 0.0060],
+                            ["2222", "Alpha Ltd", "2026-11-20", 0.0200, 0.0150],      # 遅れて届いた古い計算日の報告
+                            ["3333", "Ｇａｍｍａ", "2026-11-30", 0.0055, None]]),     # 初めての報告（全角）
+    }
+    state, totals = short_positions.replay(hist)
+    assert round(totals["2026-12-01"]["1111"], 4) == 0.016 and round(totals["2026-12-02"]["1111"], 4) == 0.009
+    assert round(totals["2026-12-02"]["2222"], 4) == 0.007                  # 古い計算日の報告では上書きしない
+    assert state[("1111", "alpha ltd")]["ratio"] == 0.004                    # 表記の揺れは同じ機関
+    doc, det = short_positions.for_screen(hist, {"1111", "2222", "3333"})
+    rows = {r[0]: r for r in doc["rows"]}
+    assert rows["1111"][1:4] == [0.9, 1, -0.3] and rows["1111"][5] == 2     # A −0.6（終了）・B +0.3
+    assert rows["2222"][1:4] == [0.7, 1, None]                               # 古い報告は増減にも数えない
+    assert rows["3333"][1:4] == [0.55, 1, 0.55]
+    assert "9999" not in rows and doc["excluded"] == 1
+    assert (doc["first"], doc["last"], doc["days"], doc["calc_last"]) == ("2026-12-01", "2026-12-02", 2, "2026-11-30")
+    assert doc["latest"] == {"date": "2026-12-02", "reports": 4, "calc_from": "2026-11-20", "calc_to": "2026-11-30"}
+    end = [x for x in det["1111"]["latest"] if x["end"]]
+    assert len(end) == 1 and (end[0]["prev"], end[0]["ratio"], end[0]["change"]) == (1.0, 0.4, -0.6)
+    assert det["3333"]["latest"][0]["first"] and det["3333"]["latest"][0]["prev"] is None
+    assert [h["holder"] for h in det["1111"]["holders"]] == ["ベータ証券"]
+    # 記録の最初の5日分は推移に出さない（報告がたまるにつれて増えて見えるだけなので）
+    assert det["1111"]["series"]["dates"] == [] and doc["series_from"] is None
+    more = dict(hist)
+    for i, day in enumerate(["2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"]):
+        more[day] = _pos([["1111", "ベータ証券", day, 0.0090 + 0.001 * i, 0.0090]])
+    _, det2 = short_positions.for_screen(more, {"1111", "2222", "3333"})
+    assert det2["1111"]["series"] == {"dates": ["2026-12-08"], "values": [1.2]}
+    assert short_positions.for_screen({}, {"1111"}) == (None, {})
+
+
+def test_short_positions_record_takes_only_missing_days_and_skips_unreadable_files():
+    import tempfile
+    key = _short_key()
+    files = {"2026-12-07": "u7", "2026-12-08": "u8", "2026-12-04": "bad"}
+    calls = []
+
+    def fake_file(url, timeout=60):
+        calls.append(url)
+        if url == "bad":
+            raise RuntimeError("見出しが見つかりません")
+        return _pos([["1111", "Alpha", "2026-12-03", 0.006, 0.005]])
+
+    orig = (fetch.short_position_links, fetch.fetch_short_position_file)
+    try:
+        fetch.short_position_links = lambda timeout=60: dict(files)
+        fetch.fetch_short_position_file = fake_file
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            rec = short_positions.record(folder, key)
+            assert rec["saved"] == ["2026-12-07", "2026-12-08"] and list(rec["failed"]) == ["2026-12-04"]
+            calls.clear()
+            rec = short_positions.record(folder, key)
+            assert rec["saved"] == [] and calls == ["bad"] and rec["days"] == 2
+            hist = short_positions.load(folder, key)
+            assert list(hist) == ["2026-12-07", "2026-12-08"] and hist["2026-12-08"]["prev_ratio"].iloc[0] == 0.005
+            # 別の合言葉で書いたファイルは読めないので飛ばす
+            other = secure.derive_key("another-passphrase", {"salt": "AAAAAAAAAAAAAAAAAAAAAA==", "iterations": 1000})
+            short_positions.save(folder, "2026-12-09", _pos([["1111", "Alpha", "2026-12-08", 0.006, None]]), other)
+            assert list(short_positions.load(folder, key)) == ["2026-12-07", "2026-12-08"]
+            # 一覧のページが読めなくても止まらない
+            fetch.short_position_links = lambda timeout=60: (_ for _ in ()).throw(RuntimeError("down"))
+            assert short_positions.record(folder, key)["failed"] == {"list": "down"}
+    finally:
+        fetch.short_position_links, fetch.fetch_short_position_file = orig
+
+
+# --- 規制・注意の対象の履歴 -----------------------------------------------------------------
+
+def test_flag_history_marks_new_flags_against_the_last_recorded_day():
+    import tempfile
+    key = _short_key()
+    codes = {"1111", "2222", "3333"}
+    cur = pd.DataFrame({"code": ["1111", "2222", "3333", "1309"], "flags": ["株喚", "日", "規日", "株"]})
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        # 前の記録が無いうちは「新規」を出さない
+        doc = flag_history.for_screen({}, cur, "2026-12-07", codes)
+        assert doc["prev_date"] is None and all(x[2] == "" for x in doc["items"])
+        assert doc["counts"] == {"規": 1, "日": 2, "監": 0, "株": 1, "喚": 1, "○": 0} and doc["excluded"] == 1
+        # 12/3 の記録と比べる（12/4 は大引け後の更新が失敗して抜けた）
+        flag_history.save(folder, "2026-12-03", {"1111": "株", "2222": "日", "4444": "規"}, key)
+        rec = flag_history.record(folder, key, cur, "2026-12-07")
+        assert rec["saved"] == ["2026-12-07"] and rec["days"] == 2
+        assert flag_history.record(folder, key, cur, "2026-12-07")["saved"] == []     # 同じ日は二度書かない
+        hist = flag_history.load(folder, key)
+        doc = flag_history.for_screen(hist, cur, "2026-12-07", codes | {"4444"})
+        assert doc["prev_date"] == "2026-12-03" and doc["date"] == "2026-12-07"
+        assert {x[0]: x[2] for x in doc["items"]} == {"1111": "喚", "2222": "", "3333": "規日"}
+        assert doc["new_counts"]["規"] == 1 and doc["new_counts"]["株"] == 0 and doc["gone"] == 1
+        # その回に取得できなかったときは、履歴の最新日を出す
+        doc = flag_history.for_screen(hist, None, None, codes)
+        assert doc["date"] == "2026-12-07" and doc["prev_date"] == "2026-12-03"
+        assert flag_history.for_screen({}, None, None, codes) is None
+
+
+def test_new_histories_are_not_written_unless_recording():
+    import tempfile
+    from types import SimpleNamespace
+    key = _short_key()
+    with tempfile.TemporaryDirectory() as tmp:
+        pos, flags = Path(tmp) / "pos", Path(tmp) / "flags"
+        short_positions.save(pos, "2026-12-08", _pos([["1111", "Alpha", "2026-12-05", 0.006, None]]), key)
+        args = SimpleNamespace(short_pos_history=str(pos), flag_history=str(flags))
+        st = SimpleNamespace(panel=SimpleNamespace(codes=pd.Index(["1111"])))
+        ex = SimpleNamespace(flags=pd.DataFrame({"code": ["1111"], "flags": ["日"]}), flags_date="2026-12-08")
+        orig = fetch.short_position_links
+        try:
+            fetch.short_position_links = lambda timeout=60: (_ for _ in ()).throw(AssertionError("JPX に行った"))
+            got, rec = build._short_positions(args, key, st, record=False)
+            f, frec = build._flags(args, key, st, ex, record=False)
+        finally:
+            fetch.short_position_links = orig
+        assert rec is None and frec is None and got[0]["rows"][0][:3] == ["1111", 0.6, 1]
+        assert f["date"] == "2026-12-08" and not flags.exists()
+        # 履歴が無いフォルダー・材料が取れなかった回でも止まらない
+        empty = SimpleNamespace(short_pos_history=str(Path(tmp) / "none"), flag_history=str(Path(tmp) / "none"))
+        assert build._short_positions(empty, key, st, record=False) == (None, None)
+        assert build._flags(empty, key, st, None, record=False) == (None, None)
+
 
 if __name__ == "__main__":
     failed = 0

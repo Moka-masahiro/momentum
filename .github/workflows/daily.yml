@@ -86,6 +86,8 @@ jobs:
       # JPX に残っている5営業日分のうち、まだ無い日も取って埋める。開示の履歴（pipeline/disclosure_history/。暗号化）にも
       # 昨日までの分を書き足し、株価のある最も古い日まで、まだ無い日を7分を上限に遡って埋める（2年分は2回ほどで埋まる）。
       # 東証全体の空売り比率（pipeline/short_history/。暗号化）にも、JPX に載っている日次（約6日分）と月次のまだ無い分を書き足す。
+      # 機関の空売り残高の報告（pipeline/short_positions/。暗号化）は、JPX に載っているファイル（約6日分）のまだ無い公表日を、
+      # 規制・注意の対象（pipeline/flag_history/。暗号化）は、その回に取得した申込日の分を書き足す。
       # VIX（^VIX）は、全体の更新でも開示だけの更新でも取り直す（確定した足だけを使う。momentum/vix.py）。
       # 昼の回は読むだけ（build.py が判断する）
       - name: 株価の取得・計算・暗号化
@@ -139,7 +141,7 @@ jobs:
 
       # 公開リポジトリは60日間なにも変化が無いと、定時実行が自動で止められる。
       # 毎日の実行記録をコミットして、止まらないようにする（失敗しても公開は続ける）。
-      # 信用残・開示・空売り比率の履歴に書き足した日のファイルも一緒にコミットする。コミットできなかった日は、
+      # 信用残・開示・空売り比率・空売り残高・規制の履歴に書き足した日のファイルも一緒にコミットする。コミットできなかった日は、
       # 次の大引け後の回が取り直して埋める（信用残は JPX に残っている5営業日のうち。開示は遡りで）。
       # push は5回までやり直す（2026-11-04 #225 で GitHub 側が「Internal Server Error」で push を断り、
       # 信用残の履歴5日分のコミットが届かなかった。間を置いて取り込み直してから、もう一度送る）
@@ -152,6 +154,8 @@ jobs:
           if [ -d pipeline/margin_history ]; then git add pipeline/margin_history; fi
           if [ -d pipeline/disclosure_history ]; then git add pipeline/disclosure_history; fi
           if [ -d pipeline/short_history ]; then git add pipeline/short_history; fi
+          if [ -d pipeline/short_positions ]; then git add pipeline/short_positions; fi
+          if [ -d pipeline/flag_history ]; then git add pipeline/flag_history; fi
           git commit -m "data: $(jq -r 'if .refreshed then .as_of + " 開示 " + (.refreshed.at | split(" ")[1]) elif .session == "am" then .as_of + " 前場" elif .session == "intraday" then .as_of + " 途中" else .as_of end' pipeline/last_run.json)" || exit 0
           for i in 1 2 3 4 5; do
             if git push; then exit 0; fi

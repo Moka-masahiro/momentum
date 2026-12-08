@@ -1,13 +1,101 @@
 /**
- * ホームの3つのカード: 東証全体の空売り比率・日経平均の PER 14〜16倍の水準・VIX の3つの状態。
+ * ホームのカード: 相場の温度（騰落レシオ・25日線からの乖離率）・東証全体の空売り比率・
+ * 日経平均の PER 14〜16倍の水準・VIX の3つの状態。
  * どれも状態の事実だけを出す（良い悪いの判定・予想・推奨は出さない）。
  */
 import { useEffect, useState, type FormEvent } from "react";
 import { Card } from "./ui";
 import Spark from "./Spark";
-import { histSpan, mdDate, num, signed } from "../format";
+import { histSpan, mdDate, num, signed, slashDate } from "../format";
 import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, perSteps, saveEps, todayJst } from "../eps";
 import type { Home as HomeData, ShortSelling, VixCross, VixStates } from "../types";
+
+/* ---------- 相場の温度（騰落レシオ・25日線からの乖離率） ---------- */
+
+export function TemperatureCard({ t, session }: { t: HomeData["temperature"]; session: HomeData["session"] }) {
+  if (t === undefined) return null; // 相場の温度の無い古いデータ
+  const am = session === "am";
+  return (
+    <Card icon="pulse" title="相場の温度" guide="temperature-home"
+      sub="東証プライムの騰落レシオ（25日）と、日経平均の25日線からの乖離率">
+      {!t ? (
+        <p className="note">この日は相場の温度を計算できませんでした。</p>
+      ) : (
+        <>
+          {t.adr && <AdrTile a={t.adr} />}
+          {t.dev && <DevTile d={t.dev} />}
+          {am && <p className="note mt-2">前場の引け後の更新なので、当日の値は前場の終値までで計算した途中の値です。</p>}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function AdrTile({ a }: { a: NonNullable<NonNullable<HomeData["temperature"]>["adr"]> }) {
+  return (
+    <div className="tile">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="text-[12px] t-2">騰落レシオ（25日）</div>
+          <div className="text-[28px] font-extrabold leading-none num mt-0.5">
+            {num(a.value, 1)}<span className="text-[14px] t-2 ml-0.5">%</span>
+          </div>
+          <div className="note !text-[11.5px] mt-1">
+            {mdDate(a.prev_date)} の {num(a.prev, 1)}% から <span className="t-1 num">{signed(a.change, 1)}</span> ポイント
+          </div>
+        </div>
+        <div className="text-right">
+          <Spark series={a.series} width={120} height={40} color="var(--accent)" refLine={100} />
+          <div className="note !text-[10px]">直近60日・点線は100%</div>
+        </div>
+      </div>
+      <TempRangeLine label="過去2年の範囲" lo={a.min} hi={a.max} v={a.value} unit="%" from={a.from} days={a.days} digits={1} />
+      <div className="note !text-[11px] mt-1">
+        {mdDate(a.date)} の終値時点。25日間の値上がり {num(a.up)}・値下がり {num(a.down)}（銘柄数の合計。前日と同じ値は数えない）。
+        対象はプライムの {num(a.stocks)} 銘柄です。
+      </div>
+    </div>
+  );
+}
+
+function DevTile({ d }: { d: NonNullable<NonNullable<HomeData["temperature"]>["dev"]> }) {
+  return (
+    <div className="tile mt-2">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <div className="text-[12px] t-2">日経平均の25日線からの乖離率</div>
+          <div className="text-[28px] font-extrabold leading-none num mt-0.5">
+            {signed(d.value, 2)}<span className="text-[14px] t-2 ml-0.5">%</span>
+          </div>
+        </div>
+        <div className="text-right text-[12px] leading-snug">
+          <div><span className="t-2">終値 </span><b className="num">{num(d.close, 2)}</b></div>
+          <div><span className="t-2">25日線 </span><b className="num">{num(d.ma25, 2)}</b></div>
+        </div>
+      </div>
+      <TempRangeLine label="過去2年の範囲" lo={d.min} hi={d.max} v={d.value} unit="%" from={d.from} days={d.days} digits={1} signedValues />
+      <div className="note !text-[11px] mt-1">{mdDate(d.date)} の終値時点。（終値 ÷ 25日単純移動平均 − 1）× 100。</div>
+    </div>
+  );
+}
+
+/** 過去の範囲（最小〜最大）の帯と、いまの値の位置 */
+function TempRangeLine({ label, lo, hi, v, unit, from, days, digits, signedValues = false }: {
+  label: string; lo: number | null; hi: number | null; v: number | null; unit: string; from: string; days: number; digits: number; signedValues?: boolean;
+}) {
+  if (lo == null || hi == null || v == null) return null;
+  const f = (x: number) => (signedValues ? signed(x, digits) : num(x, digits));
+  return (
+    <div className="mt-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[12px] t-2 whitespace-nowrap">{label}</span>
+        <span className="text-[12.5px] font-semibold num whitespace-nowrap">{f(lo)}〜{f(hi)}{unit}</span>
+      </div>
+      <RangeStrip lo={lo} hi={hi} v={v} />
+      <div className="note !text-[10.5px] text-right">{slashDate(from)} から {num(days)} 日の最小〜最大</div>
+    </div>
+  );
+}
 
 /* ---------- 空売り比率 ---------- */
 

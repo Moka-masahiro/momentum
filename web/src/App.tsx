@@ -11,6 +11,8 @@ import Market from "./pages/Market";
 import Movers from "./pages/Movers";
 import Ranking from "./pages/Ranking";
 import Settings from "./pages/Settings";
+import Shorts from "./pages/Shorts";
+import Flags from "./pages/Flags";
 import Signals from "./pages/Signals";
 import Stock from "./pages/Stock";
 import Themes from "./pages/Themes";
@@ -114,6 +116,12 @@ function Main() {
       break;
     case "margin":
       view = <Margin />;
+      break;
+    case "shorts":
+      view = <Shorts />;
+      break;
+    case "flags":
+      view = <Flags />;
       break;
     case "disclosures":
       view = <Disclosures key={arg ?? "all"} initial={arg} />;

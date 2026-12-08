@@ -15,6 +15,7 @@ import type {
   DisclosureGroup,
   DisclosuresResponse,
   FeedItem,
+  FlagsResponse,
   Home,
   MarginHist,
   MarginResponse,
@@ -28,6 +29,7 @@ import type {
   SignalGroup,
   SignalStats,
   SignalsResponse,
+  ShortsResponse,
   StdMargin,
   StockDetail,
   StockRow,
@@ -376,6 +378,8 @@ export const paths = {
   reactions: "reactions",
   themes: "themes",
   margin: "margin",
+  shorts: "shorts",
+  flags: "flags",
   market: "market",
   verify: "verify",
 };
@@ -485,6 +489,24 @@ export const api = {
       as_of: doc.as_of, session: doc.session ?? "close", ok: doc.ok,
       market: doc.market ?? {}, big: doc.big ?? {}, themes, loose,
     };
+  },
+
+  /** 機関の空売り残高の一覧（銘柄名は最新値から足す。古いデータにはファイルが無いので data が null） */
+  async shorts(): Promise<ShortsResponse & { byCode: Map<string, StockRow> }> {
+    const [doc, l] = await Promise.all([
+      load<ShortsResponse>("shorts").catch((e) => (e instanceof NotFoundError ? { as_of: "", data: null } : Promise.reject(e))),
+      latest(),
+    ]);
+    return { ...doc, byCode: l.byCode };
+  },
+
+  /** 規制・注意の対象の一覧（同上） */
+  async flags(): Promise<FlagsResponse & { byCode: Map<string, StockRow> }> {
+    const [doc, l] = await Promise.all([
+      load<FlagsResponse>("flags").catch((e) => (e instanceof NotFoundError ? { as_of: "", data: null } : Promise.reject(e))),
+      latest(),
+    ]);
+    return { ...doc, byCode: l.byCode };
   },
 
   /** 制度信用の残高のある銘柄（並べ替えと絞り込みは画面側）。銘柄名やランクは最新値から足す */

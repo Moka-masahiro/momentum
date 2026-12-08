@@ -2,7 +2,8 @@ import { useState } from "react";
 import { api, paths, useData } from "../data";
 import { Card, Delta, DiscChip, ErrorBox, Icon, Loading, RankBadge, RowMarks, Disclaimer, SessionBadge, SessionNote, THEME_WINDOW, ThemeBadges, ThemeChip, WHY_LABEL, WhyNote } from "../components/ui";
 import Spark from "../components/Spark";
-import { PerCard, ShortSellingCard, VixCard } from "../components/Gauges";
+import { PerCard, ShortSellingCard, TemperatureCard, VixCard } from "../components/Gauges";
+import { FLAG_MARKS } from "../lists";
 import { mdDate, mdTime, num, pct, slashDate, yen } from "../format";
 import { flag, go, setFlag } from "../router";
 import type { Home as HomeData, StockRow, Why } from "../types";
@@ -62,6 +63,7 @@ export default function Home({ onGuide }: { onGuide: () => void }) {
           {/* 登録があれば、自分の銘柄を最初に見せる（無いうちは下に案内だけ出す） */}
           {data.watchlist.length > 0 && <WatchCard rows={data.watchlist} />}
           <MarketCard data={data} />
+          <TemperatureCard t={data.temperature} session={data.session} />
           <PerCard data={data} />
           <ShortSellingCard s={data.short_selling} />
           <VixCard v={data.vix} />
@@ -71,6 +73,7 @@ export default function Home({ onGuide }: { onGuide: () => void }) {
           <RankingCard rows={data.ranking} universe={data.universe} />
           <SignalCard data={data} />
           <MarginCard m={data.margin} />
+          <ListsCard data={data} />
           {data.watchlist.length === 0 && <WatchCard rows={data.watchlist} />}
           <Card icon="flask" title="この数字は当たる？" link="検証を見る" onLink={() => go("verify")} guide="verify-home">
             <p className="prose !text-[13px]">
@@ -399,6 +402,49 @@ function MarginCard({ m }: { m: HomeData["margin"] }) {
           </button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/**
+ * 機関の空売り残高と規制・注意の対象の一覧への入口。どちらも JPX の需給の公表で、制度信用倍率の隣に置く。
+ * ホームには件数だけを出し、中身は一覧のページで見る（ホームを長くしないため）
+ */
+function ListsCard({ data }: { data: HomeData }) {
+  const p = data.short_positions;
+  const f = data.flags;
+  if (p === undefined && f === undefined) return null; // 一覧の無い古いデータ
+  const fresh = f ? Object.values(f.new_counts).reduce((a, b) => a + b, 0) : 0;
+  return (
+    <Card icon="doc" title="空売り残高・規制の一覧" guide="lists-home">
+      <div className="grid grid-cols-2 gap-2">
+        <button className="tile pressable text-left" onClick={() => go("shorts")}>
+          <div className="text-[12px] t-2">機関の空売り残高</div>
+          {p ? (
+            <>
+              <div className="text-[20px] font-bold num">{num(p.stocks)}<span className="text-[13px] t-2 ml-0.5">銘柄</span></div>
+              <div className="note !text-[11px]">{mdDate(p.calc_last)} 計算分まで・{mdDate(p.first)} からの記録</div>
+            </>
+          ) : (
+            <div className="note !text-[11px] mt-1">記録がまだありません</div>
+          )}
+        </button>
+        <button className="tile pressable text-left" onClick={() => go("flags")}>
+          <div className="text-[12px] t-2">規制・注意の対象</div>
+          {f ? (
+            <>
+              <div className="text-[12.5px] font-semibold num leading-snug mt-0.5">
+                {FLAG_MARKS.map((m) => `${m.mark}${f.counts[m.mark] ?? 0}`).join(" ")}
+              </div>
+              <div className="note !text-[11px]">
+                {mdDate(f.date)} 申込み分{f.prev_date ? `・新規 ${num(fresh)}` : ""}
+              </div>
+            </>
+          ) : (
+            <div className="note !text-[11px] mt-1">この日は取得できませんでした</div>
+          )}
+        </button>
+      </div>
     </Card>
   );
 }

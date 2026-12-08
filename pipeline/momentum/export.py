@@ -12,8 +12,10 @@
     disclosures  開示の一覧（定例を除く）: これからの材料と、直近5取引日に効いた開示（市場の反応つき）
     reactions 開示への市場の反応の、種類ごとの傾向（reaction.stats）
     themes    テーマごとの値動きと売買代金（そろって上げているテーマ・資金が集まっているかもしれないテーマ）
+    shorts    機関の空売り残高（ためた報告から、銘柄ごとの合計と直近の公表日の増減）
+    flags     規制・注意の対象（日々公表銘柄等の印と、前の申込日から新しく付いた印）
     stocks/<code>  1銘柄の詳細（チャート・指標・5角形・シグナル履歴・テクニカル整理・
-                   値動きの理由・直近30日の開示・信用残の推移）
+                   値動きの理由・直近30日の開示・信用残の推移・機関の空売り残高の内訳と推移）
 """
 import math
 from datetime import datetime, timedelta, timezone
@@ -123,6 +125,9 @@ def documents(st: State) -> Iterator[tuple[str, dict]]:
     yield "reactions", _reactions(st)
     yield "themes", _themes(st)
     yield "signals", _signals(st)
+    pos_doc, pos_detail = st.short_positions or (None, {})
+    yield "shorts", {"as_of": st.as_of, "data": pos_doc}
+    yield "flags", {"as_of": st.as_of, "data": st.flag_list}
     yield "verify", {"as_of": st.as_of, "computed_at": built_at, "signal_stats": st.stats,
                      "signal_defs": signal_defs(), "adjustments": st.panel.adjustments, **st.validation}
     base_last = st.base.iloc[-1]
@@ -136,6 +141,10 @@ def documents(st: State) -> Iterator[tuple[str, dict]]:
     for code in st.panel.codes:
         doc = stock(st, code, rows[code], pct, ranks, by_code.get(code), themes_of.get(code, []))
         doc["margin_hist"] = stock_margin_hist(hist, code)
+        if pos_doc:
+            sp = pos_detail.get(code)
+            doc["short_positions"] = {**sp, "first": pos_doc["first"], "last": pos_doc["last"],
+                                      "days": pos_doc["days"], "calc_last": pos_doc["calc_last"]} if sp else None
         yield f"stocks/{code}", doc
 
 
@@ -178,6 +187,11 @@ def _home(st: State, rows: dict, market: dict, built_at: str, margin: dict) -> d
         "short_selling": st.short_selling,
         # VIX の3つの状態（確定した足だけ。None = 取得できなかった）
         "vix": st.vix,
+        # 相場の温度（騰落レシオ・日経平均の25日線からの乖離率。None = 作れなかった）
+        "temperature": st.temperature,
+        # 一覧ページの入口の要約（None = 履歴が無い・作れなかった。一覧そのものは shorts・flags）
+        "short_positions": _pos_summary(st),
+        "flags": _flag_summary(st),
         # そろって上げているテーマ（売買代金も膨らんでいるものが先。None = テーマを作れなかった）
         "themes": _home_themes(st, rows),
         "signals": {
@@ -189,6 +203,24 @@ def _home(st: State, rows: dict, market: dict, built_at: str, margin: dict) -> d
                         for s in sig.SIGNALS],
         },
     }
+
+
+def _pos_summary(st: State) -> dict | None:
+    """ホームの入口用の小さな要約（一覧は shorts）。"""
+    doc = st.short_positions[0] if st.short_positions else None
+    if not doc:
+        return None
+    return {"first": doc["first"], "last": doc["last"], "days": doc["days"], "calc_last": doc["calc_last"],
+            "stocks": sum(r[2] > 0 for r in doc["rows"]), "changed": sum(r[3] is not None for r in doc["rows"])}
+
+
+def _flag_summary(st: State) -> dict | None:
+    """ホームの入口用の小さな要約（一覧は flags）。"""
+    f = st.flag_list
+    if not f:
+        return None
+    return {"date": f["date"], "prev_date": f["prev_date"], "counts": f["counts"], "new_counts": f["new_counts"],
+            "stocks": len(f["items"])}
 
 
 def _home_themes(st: State, rows: dict, limit: int = 6) -> list[dict] | None:

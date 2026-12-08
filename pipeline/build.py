@@ -48,10 +48,12 @@ import fetch  # noqa: E402
 import disclosure_history  # noqa: E402
 import margin_history  # noqa: E402
 import short_history  # noqa: E402
+import short_positions  # noqa: E402
+import flag_history  # noqa: E402
 import market_days  # noqa: E402
 import secure  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, reaction, reasons, themes, vix  # noqa: E402
+from momentum import data, export, reaction, reasons, temperature, themes, vix  # noqa: E402
 from momentum.compute import compute  # noqa: E402
 
 logger = logging.getLogger("build")
@@ -148,12 +150,18 @@ def main() -> int:
     ap.add_argument("--history", default=str(margin_history.DIR),
                     help="信用残の履歴の置き場所（申込日ごとの暗号化ファイル。読むのは毎回）")
     ap.add_argument("--record", action="store_true",
-                    help="信用残と開示の履歴に書き足す（大引け後の全体の更新だけ。JPX に残る5営業日分の抜けと、"
-                         "株価のある最も古い日までの開示の抜けも埋める）")
+                    help="信用残・開示・空売り比率・空売り残高・規制の履歴に書き足す（大引け後の全体の更新だけ。"
+                         "JPX に残る数営業日分の抜けと、株価のある最も古い日までの開示の抜けも埋める）")
     ap.add_argument("--disc-history", default=str(disclosure_history.DIR),
                     help="開示の履歴の置き場所（公表日ごとの暗号化ファイル。読むのは毎回）")
     ap.add_argument("--short-history", default=str(short_history.DIR),
                     help="空売り比率の履歴の置き場所（日ごと・月ごとの暗号化ファイル。読むのは毎回。"
+                         "手元で --record を試すときは、必ずリポジトリの外を指す）")
+    ap.add_argument("--short-pos-history", default=str(short_positions.DIR),
+                    help="機関の空売り残高の履歴の置き場所（公表日ごとの暗号化ファイル。読むのは毎回。"
+                         "手元で --record を試すときは、必ずリポジトリの外を指す）")
+    ap.add_argument("--flag-history", default=str(flag_history.DIR),
+                    help="規制・注意の対象の履歴の置き場所（申込日ごとの暗号化ファイル。読むのは毎回。"
                          "手元で --record を試すときは、必ずリポジトリの外を指す）")
     ap.add_argument("--disc-budget", type=float, default=disclosure_history.BUDGET_SEC,
                     help="開示の履歴を遡って埋めるのに使う秒数の上限（1回の全体の更新あたり）")
@@ -242,6 +250,9 @@ def main() -> int:
     st.reaction, disc_rec = _reaction(args, key, st, ex, now, theme_moves, record=recording)
     st.short_selling, short_rec = _short_selling(args, key, record=recording)
     st.vix, vix_note = _vix(args, datetime.now(JST))
+    st.temperature = _temperature(st)
+    st.short_positions, pos_rec = _short_positions(args, key, st, record=recording)
+    st.flag_list, flag_rec = _flags(args, key, st, ex, record=recording)
 
     out = Path(args.out)
     if out.exists():
@@ -296,6 +307,10 @@ def main() -> int:
             status["disclosure_history"] = disc_rec
         if short_rec:
             status["short_history"] = short_rec
+        if pos_rec:
+            status["short_positions"] = pos_rec
+        if flag_rec:
+            status["flag_history"] = flag_rec
         status["vix"] = vix_note
     if fetched_blob and extras_blob:
         # 残した取得結果の名前（Actions のキャッシュに置くときの名前）を実行記録に書く。
@@ -434,6 +449,70 @@ def _short_selling(args, key: bytes, record: bool):
         return short_history.for_screen(short_history.load(folder, key)), rec
     except Exception:
         logger.exception("空売り比率の履歴を読めませんでした（空売り比率なしで公開します）")
+        return None, rec
+
+
+def _temperature(st):
+    """相場の温度（騰落レシオ・日経平均の25日線からの乖離率）。取得済みの日足から計算する。作れなくても公開は止めない。"""
+    try:
+        out = temperature.compute(st.panel.close, st.panel.master, st.index)
+        if out:
+            a, d = out.get("adr") or {}, out.get("dev") or {}
+            logger.info("temperature: adr %s %s (%s stocks), dev %s %s", a.get("date"), a.get("value"), a.get("stocks"),
+                        d.get("date"), d.get("value"))
+        return out
+    except Exception:
+        logger.exception("相場の温度を作れませんでした（相場の温度なしで公開します）")
+        return None
+
+
+def _short_positions(args, key: bytes, st, record: bool):
+    """機関の空売り残高の履歴。読み（毎回）、record なら JPX に載っているファイルのまだ無い公表日を書き足す
+    （大引け後の全体の更新だけ）。戻り値は ((一覧, 銘柄ごとの内訳) か None, 実行記録用の要約か None)。
+
+    補助の情報なので、取れない・読めないときも公開は止めない。昼の更新・開示だけの更新は、前の大引け後の回までに
+    ためた分を出す（その回に取得した直近5ファイルは足さない。値動きの理由の材料とは別に扱う）。
+    """
+    folder = Path(args.short_pos_history)
+    rec = None
+    if record:
+        try:
+            rec = short_positions.record(folder, key)
+            logger.info("short positions: %s", json.dumps(rec, ensure_ascii=False))
+        except Exception as e:
+            logger.exception("空売り残高の履歴に書き足せませんでした（次の大引け後の回で埋めます）")
+            rec = {"error": str(e)[:200]}
+    try:
+        doc, details = short_positions.for_screen(short_positions.load(folder, key), st.panel.codes)
+        if doc:
+            logger.info("short positions: %d days (%s..%s), %d stocks", doc["days"], doc["first"], doc["last"], len(doc["rows"]))
+        return ((doc, details) if doc else None), rec
+    except Exception:
+        logger.exception("空売り残高の履歴を読めませんでした（空売り残高の一覧なしで公開します）")
+        return None, rec
+
+
+def _flags(args, key: bytes, st, ex, record: bool):
+    """規制・注意の対象（日々公表銘柄等）。その回に取得した分を、前に残っている申込日と比べて「新規」を出す。
+    record なら取得した分を履歴に書く（大引け後の全体の更新だけ）。取れなくても公開は止めない。"""
+    folder = Path(args.flag_history)
+    current, day = (ex.flags, ex.flags_date) if ex is not None else (None, None)
+    rec = None
+    if record:
+        try:
+            rec = flag_history.record(folder, key, current, day)
+            logger.info("flag history: %s", json.dumps(rec, ensure_ascii=False))
+        except Exception as e:
+            logger.exception("規制・注意の履歴に書き足せませんでした")
+            rec = {"error": str(e)[:200]}
+    try:
+        doc = flag_history.for_screen(flag_history.load(folder, key), current, day, st.panel.codes)
+        if doc:
+            logger.info("flags: %s (prev %s), %d stocks, counts %s, new %s", doc["date"], doc["prev_date"],
+                        len(doc["items"]), doc["counts"], doc["new_counts"])
+        return doc, rec
+    except Exception:
+        logger.exception("規制・注意の対象を作れませんでした（一覧なしで公開します）")
         return None, rec
 
 
