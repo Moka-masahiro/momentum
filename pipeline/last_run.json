@@ -10,7 +10,7 @@
  "size_mb": 32.6,
  "elapsed_sec": 386.6,
  "reasons": {
-  "disclosures": 8115,
+  "disclosures": 8118,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -39,9 +39,9 @@
  },
  "kept": "kept-2026-12-08-17-25",
  "refreshed": {
-  "at": "2026-12-08 18:50",
-  "latest": "2026-12-08 18:00",
-  "new": 5,
-  "elapsed_sec": 81.0
+  "at": "2026-12-08 20:20",
+  "latest": "2026-12-08 18:30",
+  "new": 6,
+  "elapsed_sec": 81.5
  }
 }
