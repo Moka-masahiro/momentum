@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Card } from "./ui";
 import Spark from "./Spark";
 import { histSpan, mdDate, num, signed } from "../format";
-import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, saveEps, todayJst } from "../eps";
+import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, perSteps, saveEps, todayJst } from "../eps";
 import type { Home as HomeData, ShortSelling, VixCross, VixStates } from "../types";
 
 /* ---------- 空売り比率 ---------- */
@@ -131,15 +131,7 @@ export function PerCard({ data }: { data: HomeData }) {
             </div>
           </div>
           <PerBand position={levels.position} />
-          {/* 帯の両端の線の真下に、14倍・16倍の水準を置く */}
-          <div className="relative h-[34px] text-[12px] leading-tight">
-            <span className="absolute text-center -translate-x-1/2" style={{ left: `${BAND_PAD}%` }}>
-              <span className="block t-3">14倍</span><b className="num">{num(levels.low, 0)}</b>
-            </span>
-            <span className="absolute text-center -translate-x-1/2" style={{ left: `${100 - BAND_PAD}%` }}>
-              <span className="block t-3">16倍</span><b className="num">{num(levels.high, 0)}</b>
-            </span>
-          </div>
+          <PerTable close={nk!.close!} eps={eps.value} per={levels.per} />
           <p className="text-[12.5px] t-2 mt-1.5">
             {levels.where === "below"
               ? `日経平均は14倍の水準より ${num(levels.low - nk!.close!, 0)} 円下にあります。`
@@ -159,6 +151,39 @@ export function PerCard({ data }: { data: HomeData }) {
         </>
       )}
     </Card>
+  );
+}
+
+/** 14倍から16倍まで 0.5倍刻みの日経平均の水準と、いまの値との差。いまの行を、いる位置に差し込む */
+function PerTable({ close, eps, per }: { close: number; eps: number; per: number }) {
+  const steps = perSteps(close, eps);
+  const at = steps.filter((s) => s.level < close).length; // いまの行を差し込む位置（これより上は、いまより下にある水準）
+  const now = (
+    <tr key="now" style={{ background: "rgba(79,200,238,0.14)" }}>
+      <td className="py-1.5 pl-1.5 font-bold t-accent">いま {num(per, 2)}倍</td>
+      <td className="text-right font-bold num t-accent">{num(close, 0)}</td>
+      <td className="text-right pr-1.5 t-3">—</td>
+    </tr>
+  );
+  const rows = steps.map((s) => (
+    <tr key={s.per} style={{ borderTop: "1px solid var(--grid)" }}>
+      <td className="py-1.5 pl-1.5">{num(s.per, 1)}倍</td>
+      <td className="text-right font-bold num">{num(s.level, 0)}</td>
+      <td className="text-right pr-1.5 num t-2">{signed(s.diff, 0)}</td>
+    </tr>
+  ));
+  rows.splice(at, 0, now);
+  return (
+    <table className="w-full mt-1 text-[13px]" aria-label="PER 0.5倍刻みの日経平均の水準">
+      <thead>
+        <tr className="t-3 text-[11px]">
+          <th className="text-left font-normal pb-1 pl-1.5">PER</th>
+          <th className="text-right font-normal pb-1">日経平均の水準</th>
+          <th className="text-right font-normal pb-1 pr-1.5">いまとの差</th>
+        </tr>
+      </thead>
+      <tbody>{rows}</tbody>
+    </table>
   );
 }
 

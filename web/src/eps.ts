@@ -75,3 +75,23 @@ export function perLevels(close: number, eps: number): PerLevels {
   const position = (per - PER_LOW) / (PER_HIGH - PER_LOW);
   return { per, low, high, position, where: per < PER_LOW ? "below" : per > PER_HIGH ? "above" : "inside" };
 }
+
+export const PER_STEP = 0.5;
+
+export interface PerStep {
+  per: number;           // 14.0, 14.5, … 16.0
+  level: number;         // その PER にあたる日経平均の水準 = per × EPS
+  diff: number;          // その水準 − いまの日経平均（マイナスは「いまより下にある水準」）
+}
+
+/** 14倍から16倍まで 0.5倍刻みの、日経平均の水準と、いまの値との差 */
+export function perSteps(close: number, eps: number): PerStep[] {
+  const out: PerStep[] = [];
+  const n = Math.round((PER_HIGH - PER_LOW) / PER_STEP);
+  for (let i = 0; i <= n; i++) {
+    const per = PER_LOW + i * PER_STEP;
+    const level = per * eps;
+    out.push({ per, level, diff: level - close });
+  }
+  return out;
+}

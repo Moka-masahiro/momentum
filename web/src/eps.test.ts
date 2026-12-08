@@ -1,6 +1,6 @@
 // PER の計算と EPS の入力の読み取り（Node 22.18 以降 / 24 でそのまま動く: node web/src/eps.test.ts）
 import assert from "node:assert/strict";
-import { daysSince, parseEps, perLevels, todayJst } from "./eps.ts";
+import { daysSince, parseEps, perLevels, perSteps, todayJst } from "./eps.ts";
 
 // 答え合わせ: EPS 3,912.15・日経平均 60,012.33 → PER 15.34、14倍は約 54,770、16倍は約 62,594
 const p = perLevels(60012.33, 3912.15);
@@ -15,6 +15,12 @@ assert.equal(perLevels(50000, 3912.15).where, "below");
 assert.ok(perLevels(50000, 3912.15).position < 0);
 assert.equal(perLevels(65000, 3912.15).where, "above");
 assert.equal(perLevels(14 * 4000, 4000).where, "inside");     // ちょうど14倍は帯の中
+
+// 0.5倍刻みの水準（14.0〜16.0倍の5行）と、いまの値との差
+const steps = perSteps(60012.33, 3912.15);
+assert.deepEqual(steps.map((s) => s.per), [14, 14.5, 15, 15.5, 16]);
+assert.deepEqual(steps.map((s) => Math.round(s.level)), [54770, 56726, 58682, 60638, 62594]);
+assert.deepEqual(steps.map((s) => Math.round(s.diff)), [-5242, -3286, -1330, 626, 2582]);
 
 // 入力の読み取り（全角・カンマ・円・空白を許す。数値でないもの・0 は拒む）
 assert.equal(parseEps("3,912.15"), 3912.15);
