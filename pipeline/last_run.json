@@ -1,47 +1,21 @@
 {
- "built": "2026-12-07 17:26",
- "as_of": "2026-12-07",
- "session": "close",
+ "built": "2026-12-08 11:59",
+ "as_of": "2026-12-08",
+ "session": "am",
  "stocks_listed": 3701,
  "stocks_fetched": 3701,
  "stocks_failed": 0,
  "adjustments": 2,
  "files": 3710,
  "size_mb": 32.6,
- "elapsed_sec": 438.5,
+ "elapsed_sec": 309.7,
  "reasons": {
-  "disclosures": 8690,
+  "disclosures": 8001,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
   "premium": true,
   "margin": true,
   "unchecked": 0
- },
- "margin_history": {
-  "saved": [
-   "2026-12-04"
-  ],
-  "failed": {},
-  "days": 27,
-  "first": "2026-10-27",
-  "last": "2026-12-04"
- },
- "disclosure_history": {
-  "saved": 3,
-  "backfilled": 0,
-  "failed": [],
-  "days": 756,
-  "first": "2024-11-11",
-  "last": "2026-12-06",
-  "missing": 0,
-  "elapsed_sec": 0.0
- },
- "kept": "kept-2026-12-07-17-26",
- "refreshed": {
-  "at": "2026-12-08 08:40",
-  "latest": "2026-12-07 19:30",
-  "new": 7,
-  "elapsed_sec": 87.9
  }
 }
