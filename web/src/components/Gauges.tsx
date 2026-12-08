@@ -22,8 +22,8 @@ export function TemperatureCard({ t, session }: { t: HomeData["temperature"]; se
         <p className="note">この日は相場の温度を計算できませんでした。</p>
       ) : (
         <>
-          {t.adr && <AdrTile a={t.adr} />}
-          {t.dev && <DevTile d={t.dev} />}
+          {t.adr && <AdrTile a={t.adr} am={am} />}
+          {t.dev && <DevTile d={t.dev} am={am} />}
           {am && <p className="note mt-2">前場の引け後の更新なので、当日の値は前場の終値までで計算した途中の値です。</p>}
         </>
       )}
@@ -31,7 +31,7 @@ export function TemperatureCard({ t, session }: { t: HomeData["temperature"]; se
   );
 }
 
-function AdrTile({ a }: { a: NonNullable<NonNullable<HomeData["temperature"]>["adr"]> }) {
+function AdrTile({ a, am }: { a: NonNullable<NonNullable<HomeData["temperature"]>["adr"]>; am: boolean }) {
   return (
     <div className="tile">
       <div className="flex items-end justify-between gap-3">
@@ -51,14 +51,14 @@ function AdrTile({ a }: { a: NonNullable<NonNullable<HomeData["temperature"]>["a
       </div>
       <TempRangeLine label="過去2年の範囲" lo={a.min} hi={a.max} v={a.value} unit="%" from={a.from} days={a.days} digits={1} />
       <div className="note !text-[11px] mt-1">
-        {mdDate(a.date)} の終値時点。25日間の値上がり {num(a.up)}・値下がり {num(a.down)}（銘柄数の合計。前日と同じ値は数えない）。
+        {mdDate(a.date)} の{am ? "前場の終値まで（途中の値）" : "終値時点"}。25日間の値上がり {num(a.up)}・値下がり {num(a.down)}（銘柄数の合計。前日と同じ値は数えない）。
         対象はプライムの {num(a.stocks)} 銘柄です。
       </div>
     </div>
   );
 }
 
-function DevTile({ d }: { d: NonNullable<NonNullable<HomeData["temperature"]>["dev"]> }) {
+function DevTile({ d, am }: { d: NonNullable<NonNullable<HomeData["temperature"]>["dev"]>; am: boolean }) {
   return (
     <div className="tile mt-2">
       <div className="flex items-end justify-between gap-3">
@@ -69,12 +69,14 @@ function DevTile({ d }: { d: NonNullable<NonNullable<HomeData["temperature"]>["d
           </div>
         </div>
         <div className="text-right text-[12px] leading-snug">
-          <div><span className="t-2">終値 </span><b className="num">{num(d.close, 2)}</b></div>
+          <div><span className="t-2">{am ? "前場 " : "終値 "}</span><b className="num">{num(d.close, 2)}</b></div>
           <div><span className="t-2">25日線 </span><b className="num">{num(d.ma25, 2)}</b></div>
         </div>
       </div>
       <TempRangeLine label="過去2年の範囲" lo={d.min} hi={d.max} v={d.value} unit="%" from={d.from} days={d.days} digits={1} signedValues />
-      <div className="note !text-[11px] mt-1">{mdDate(d.date)} の終値時点。（終値 ÷ 25日単純移動平均 − 1）× 100。</div>
+      <div className="note !text-[11px] mt-1">
+        {mdDate(d.date)} の{am ? "前場の値（途中の値）" : "終値時点"}。（終値 ÷ 25日単純移動平均 − 1）× 100{am ? "。当日は前場の値を終値の代わりに使っています" : ""}。
+      </div>
     </div>
   );
 }
