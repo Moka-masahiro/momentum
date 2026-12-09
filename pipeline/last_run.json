@@ -1,5 +1,5 @@
 {
- "built": "2026-12-10 00:38",
+ "built": "2026-12-10 01:07",
  "as_of": "2026-12-09",
  "session": "close",
  "stocks_listed": 3701,
@@ -8,7 +8,7 @@
  "adjustments": 2,
  "files": 3712,
  "size_mb": 32.7,
- "elapsed_sec": 399.7,
+ "elapsed_sec": 426.2,
  "reasons": {
   "disclosures": 7681,
   "disclosure_days_failed": 0,
@@ -26,7 +26,7 @@
   "last": "2026-12-08"
  },
  "disclosure_history": {
-  "saved": 1,
+  "saved": 0,
   "backfilled": 0,
   "failed": [],
   "days": 759,
@@ -57,5 +57,5 @@
   "last": "2026-12-08"
  },
  "vix": "2026-12-08",
- "kept": "kept-2026-12-10-00-38"
+ "kept": "kept-2026-12-10-01-07"
 }
