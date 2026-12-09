@@ -647,6 +647,20 @@ export interface TempPosition {
   conv_hi: number;              // 同（騰落レシオ 120・乖離率 +5）
   conv_lo_share: number;        // 目安以下だった日の割合（0〜1）
   conv_hi_share: number;        // 目安以上だった日の割合（0〜1）
+  top5_recent?: TempEpisode[];  // めったにない高さだった回の直近3回（新しい順。古いデータには無い）
+  top5_count?: number;          // その回数（数えた期間の全部）
+  bottom5_recent?: TempEpisode[];
+  bottom5_count?: number;
+}
+
+/** めったにない高さ・低さだった1回（5営業日以内の切れ目はつなげる） */
+export interface TempEpisode {
+  start: string;
+  end: string;
+  days: number;                 // その間に境目を超えていた日数
+  peak_date: string;            // 最も高い（低い）日
+  peak: number;
+  ongoing: boolean;             // 最新の日まで続いている
 }
 
 export interface Temperature {

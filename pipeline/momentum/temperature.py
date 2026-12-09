@@ -22,6 +22,9 @@ ADR_CONV = (70.0, 120.0)
 DEV_CONV = (-5.0, 5.0)
 # 段の境目（下位5%・20%、上位20%・5%）
 BANDS = (0.05, 0.20, 0.80, 0.95)
+# 「めったにない」の回: この営業日数以内の切れ目はつなげて1回と数える。画面には直近この回数だけ出す
+EPISODE_GAP = 5
+EPISODE_SHOW = 3
 
 
 def _r(x, nd=1):
@@ -59,7 +62,35 @@ def position(s: pd.Series, conv: tuple[float, float], nd: int) -> dict | None:
         "rank": round(float((s < v).mean()), 3), "band": band,
         "conv_lo": lo, "conv_hi": hi,
         "conv_lo_share": round(float((s <= lo).mean()), 3), "conv_hi_share": round(float((s >= hi).mean()), 3),
+        **extremes(s, q05, q95, nd),
     }
+
+
+def episodes(s: pd.Series, mask: pd.Series, high: bool, nd: int) -> list[dict]:
+    """mask の日（めったにない高さ・低さ）を、EPISODE_GAP 営業日以内の切れ目はつなげて1回にまとめる（古い順）。
+
+    1回 = {start, end, days（その間に境目を超えていた日数）, peak_date, peak（最も高い・低い値）, ongoing（最後の日まで続いている）}。
+    """
+    pos = pd.Series(range(len(s)), index=s.index)[mask.values]
+    if not len(pos):
+        return []
+    group = (pos.diff() > EPISODE_GAP).cumsum()
+    out = []
+    for _, g in pos.groupby(group.values):
+        v = s.loc[g.index]
+        peak = v.idxmax() if high else v.idxmin()
+        out.append({"start": g.index[0].strftime("%Y-%m-%d"), "end": g.index[-1].strftime("%Y-%m-%d"),
+                    "days": int(len(g)), "peak_date": peak.strftime("%Y-%m-%d"), "peak": _r(v.loc[peak], nd),
+                    "ongoing": bool(g.iloc[-1] == len(s) - 1)})
+    return out
+
+
+def extremes(s: pd.Series, q05: float, q95: float, nd: int) -> dict:
+    """めったにない高さ（上位5%）・低さ（下位5%）だった回の、直近 EPISODE_SHOW 回（新しい順）と回数。"""
+    hi = episodes(s, s >= q95, True, nd)
+    lo = episodes(s, s <= q05, False, nd)
+    return {"top5_recent": hi[::-1][:EPISODE_SHOW], "top5_count": len(hi),
+            "bottom5_recent": lo[::-1][:EPISODE_SHOW], "bottom5_count": len(lo)}
 
 
 def advance_decline(close: pd.DataFrame, master: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series, int]:

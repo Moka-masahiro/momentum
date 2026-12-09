@@ -8,8 +8,8 @@ import { Card } from "./ui";
 import Spark from "./Spark";
 import { histSpan, mdDate, num, signed, slashDate } from "../format";
 import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, perSteps, saveEps, todayJst } from "../eps";
-import { BAND_LABEL, isShortSpan, positionSentence, shareText } from "../temperature";
-import type { Home as HomeData, ShortSelling, TempPosition, VixCross, VixStates } from "../types";
+import { BAND_LABEL, dayText, isShortSpan, positionSentence, shareText, spanOfDays } from "../temperature";
+import type { Home as HomeData, ShortSelling, TempEpisode, TempPosition, VixCross, VixStates } from "../types";
 
 /* ---------- 相場の温度（騰落レシオ・25日線からの乖離率） ---------- */
 
@@ -52,7 +52,7 @@ function AdrTile({ a, am }: { a: NonNullable<NonNullable<HomeData["temperature"]
         </div>
       </div>
       {a.pos ? (
-        <TempPositionBlock p={a.pos} f={(v) => `${num(v, 1)}%`}
+        <TempPositionBlock p={a.pos} f={(v) => `${num(v, 1)}%`} year={Number(a.date.slice(0, 4))}
           conv={`一般に「${num(a.pos.conv_hi, 0)}%以上で買われすぎ」「${num(a.pos.conv_lo, 0)}%以下で売られすぎ」と言われます。この期間では、${num(a.pos.conv_hi, 0)}%以上は ${shareText(a.pos.conv_hi_share)}、${num(a.pos.conv_lo, 0)}%以下は ${shareText(a.pos.conv_lo_share)} の日でした（このアプリの判定ではありません）。`} />
       ) : (
         <TempRangeLine label="過去2年の範囲" lo={a.min} hi={a.max} v={a.value} unit="%" from={a.from} days={a.days} digits={1} />
@@ -82,7 +82,7 @@ function DevTile({ d, am }: { d: NonNullable<NonNullable<HomeData["temperature"]
         </div>
       </div>
       {d.pos ? (
-        <TempPositionBlock p={d.pos} f={(v) => `${signed(v, 1)}%`}
+        <TempPositionBlock p={d.pos} f={(v) => `${signed(v, 1)}%`} year={Number(d.date.slice(0, 4))}
           conv={`一般に「±${num(d.pos.conv_hi, 0)}%前後」が行き過ぎの目安と言われます。この期間では、${signed(d.pos.conv_hi, 0)}%以上は ${shareText(d.pos.conv_hi_share)}、${signed(d.pos.conv_lo, 0)}%以下は ${shareText(d.pos.conv_lo_share)} の日でした（このアプリの判定ではありません）。`} />
       ) : (
         <TempRangeLine label="過去2年の範囲" lo={d.min} hi={d.max} v={d.value} unit="%" from={d.from} days={d.days} digits={1} signedValues />
@@ -113,7 +113,7 @@ function BandPill({ p }: { p: TempPosition }) {
 }
 
 /** 過去の中での位置: 5段の帯（幅は日数の割合）と今の位置、境目の値、一文、一般に言われる目安 */
-function TempPositionBlock({ p, f, conv }: { p: TempPosition; f: (v: number) => string; conv: string }) {
+function TempPositionBlock({ p, f, conv, year }: { p: TempPosition; f: (v: number) => string; conv: string; year: number }) {
   const x = Math.min(Math.max(p.rank, 0), 1) * 100;
   return (
     <div className="mt-2.5">
@@ -135,6 +135,54 @@ function TempPositionBlock({ p, f, conv }: { p: TempPosition; f: (v: number) => 
         めったにない高さ（上位5%）は {f(p.q95)} 以上、めったにない低さ（下位5%）は {f(p.q05)} 以下。{conv}
         {isShortSpan(p.days) && `記録が約${Math.max(1, Math.round(p.days / 245))}年分だけなので、ここでの「ふつう」はこの期間の相場での話です。`}
       </p>
+      {p.top5_recent && p.bottom5_recent && (
+        <>
+          <Extremes title={`直近の「めったにない高さ」（${f(p.q95)} 以上）`} color={BAND_BG.top5} peakLabel="最も高い日"
+            items={p.top5_recent} f={f} year={year} />
+          <Extremes title={`直近の「めったにない低さ」（${f(p.q05)} 以下）`} color={BAND_BG.bottom5} peakLabel="最も低い日"
+            items={p.bottom5_recent} f={f} year={year} />
+          <p className="note !text-[11px] mt-1">
+            5営業日以内の切れ目はつなげて1回と数えています。日数は、その間に境目を超えていた日の数。
+            {spanText0(p)}、めったにない高さは {num(p.top5_count ?? 0)} 回、低さは {num(p.bottom5_count ?? 0)} 回ありました。
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function spanText0(p: TempPosition): string {
+  const [y, m] = p.from.split("-").map(Number);
+  return `${y}年${m}月から`;
+}
+
+/** めったにない高さ・低さだった直近の回（新しい順） */
+function Extremes({ title, color, peakLabel, items, f, year }: {
+  title: string; color: string; peakLabel: string; items: TempEpisode[]; f: (v: number) => string; year: number;
+}) {
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center gap-1.5 text-[12px] font-semibold t-1">
+        <span className="inline-block w-2 h-2 rounded-sm" style={{ background: color }} />{title}
+      </div>
+      {items.length === 0 ? (
+        <p className="note !text-[11px] mt-1">この期間にはありません。</p>
+      ) : (
+        <table className="tbl tbl-wrap mt-0.5">
+          <tbody>
+            {items.map((e, i) => (
+              <tr key={e.start}>
+                <td>
+                  {spanOfDays(e.start, e.end, year)}
+                  <span className="t-3 text-[11px] ml-1 whitespace-nowrap">{e.days}日{e.ongoing ? "・今も続いている" : ""}</span>
+                </td>
+                <td className="t-3 text-[11px]">{i === 0 ? `${peakLabel} ` : ""}{dayText(e.peak_date, year)}</td>
+                <td className="num">{f(e.peak)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { filterFlags, sortShorts } from "./lists.ts";
 import { sharesShort } from "./format.ts";
-import { BAND_LABEL, isShortSpan, positionSentence, shareText, spanText } from "./temperature.ts";
+import { BAND_LABEL, dayText, isShortSpan, positionSentence, shareText, spanOfDays, spanText } from "./temperature.ts";
 import type { ShortPosRow } from "./types.ts";
 
 /* ---------- 規制・注意の対象 ---------- */
@@ -73,3 +73,12 @@ console.log("ok   lists.test.ts");
   assert.equal(shareText(0.003), "1%未満");
   assert.ok(isShortSpan(461) && !isShortSpan(15198));
 }
+
+/* ---------- 相場の温度: めったにない回の日付（今年は年を省く） ---------- */
+assert.equal(dayText("2026-11-05", 2026), "11/5");
+assert.equal(dayText("2025-08-06", 2026), "2025/8/6");
+assert.equal(spanOfDays("2026-11-05", "2026-11-25", 2026), "11/5〜11/25");
+assert.equal(spanOfDays("2025-08-06", "2025-08-28", 2026), "2025/8/6〜8/28");
+assert.equal(spanOfDays("2025-12-26", "2026-01-08", 2026), "2025/12/26〜2026/1/8");
+assert.equal(spanOfDays("2026-10-26", "2026-10-26", 2026), "10/26");
+assert.equal(spanOfDays("1987-10-20", "1987-10-20", 2026), "1987/10/20");

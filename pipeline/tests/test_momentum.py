@@ -1378,6 +1378,29 @@ def test_temperature_position_bands_and_conventional_levels():
     assert temperature.position(pd.Series([1.0] * 10, index=idx[:10]), (0, 2), 1) is None   # 少なすぎる日は出さない
 
 
+def test_temperature_extreme_episodes_join_short_gaps_and_list_the_newest_first():
+    idx = pd.bdate_range("2024-01-01", periods=200)
+    v = 40 + np.arange(200) % 20 * 1.0       # 40〜59 を繰り返す（境目をはっきりさせるため、同じ値が並ばないようにする）
+    v[10:13] = 100                    # 1回目（3日）
+    v[30] = 101; v[35] = 105          # 2回目: 切れ目が5営業日以内なのでつなげる（2日・最も高いのは 35日目）
+    v[60] = 99                        # 3回目
+    v[120] = 98; v[199] = 97          # 4回目・5回目（最後の日まで続いている）
+    v[150:153] = 0                    # めったにない低さ
+    s = pd.Series(v, index=idx)
+    ep = temperature.episodes(s, s >= 90, True, 1)
+    assert [e["days"] for e in ep] == [3, 2, 1, 1, 1]
+    assert ep[1]["start"] == idx[30].strftime("%Y-%m-%d") and ep[1]["end"] == idx[35].strftime("%Y-%m-%d")
+    assert ep[1]["peak"] == 105 and ep[1]["peak_date"] == idx[35].strftime("%Y-%m-%d")
+    assert ep[-1]["ongoing"] and not ep[0]["ongoing"]
+    pos = temperature.extremes(s, 10.0, 90.0, 1)                       # 境目を決めて渡す（position は分位で決める）
+    assert pos["top5_count"] == 5 and pos["bottom5_count"] == 1
+    assert "top5_recent" in temperature.position(s, (0, 100), 1)        # position の結果にも入る
+    assert [e["days"] for e in pos["top5_recent"]] == [1, 1, 1]          # 新しい順に3回
+    assert pos["top5_recent"][0]["end"] == idx[199].strftime("%Y-%m-%d") and pos["top5_recent"][0]["ongoing"]
+    assert pos["bottom5_recent"][0]["peak"] == 0 and pos["bottom5_recent"][0]["days"] == 3
+    assert temperature.episodes(s, s >= 1000, True, 1) == []
+
+
 def test_temperature_deviation_position_uses_the_long_history_when_it_matches():
     long_ix = pd.Series(100 + np.sin(np.arange(400) / 7) * 5, index=pd.bdate_range("2020-01-01", periods=400))
     short_ix = long_ix.iloc[-60:]

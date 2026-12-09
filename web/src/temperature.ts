@@ -47,3 +47,21 @@ export function positionSentence(p: TempPosition, f: (v: number) => string): str
   return `${spanText(p.from, p.days)}を高い順に並べると、今は${where[p.band]}に入ります。` +
     `高め（上位2割）は ${f(p.q80)} 以上、低め（下位2割）は ${f(p.q20)} 以下です。`;
 }
+
+/** "2026-11-05" → 今年なら "11/5"、それ以外は "2025/8/6" */
+export function dayText(d: string, thisYear: number): string {
+  const [y, m, dd] = d.split("-").map(Number);
+  return y === thisYear ? `${m}/${dd}` : `${y}/${m}/${dd}`;
+}
+
+/**
+ * 回の期間。今年の中なら年を省き、去年以前なら年を付ける。年をまたぐ回は両端に年を付ける。
+ * 1日だけの回は1つの日付。例: "11/5〜11/25"、"2025/8/6〜8/28"、"2025/12/26〜2026/1/8"
+ */
+export function spanOfDays(start: string, end: string, thisYear: number): string {
+  if (start === end) return dayText(start, thisYear);
+  const ys = Number(start.slice(0, 4));
+  const ye = Number(end.slice(0, 4));
+  if (ys !== ye) return `${dayText(start, -1)}〜${dayText(end, -1)}`;
+  return `${dayText(start, thisYear)}〜${dayText(end, ys)}`;
+}
