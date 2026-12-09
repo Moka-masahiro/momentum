@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { api, paths, useData } from "../data";
 import { Card, ErrorBox, Icon, Loading, Seg } from "../components/ui";
-import { mdDate, num, signed, slashDate } from "../format";
+import { mdDate, num, sharesShort, signed, slashDate } from "../format";
 import { sortShorts, type ShortTab } from "../lists";
 import { back, go } from "../router";
 import { watchlist } from "../watch";
 
-const COLS = "1fr 76px";
+const COLS = "1fr 92px";
 
 /**
  * 機関の空売り残高（発行済株式の0.5%以上の報告分）。このアプリがためた報告から、機関ごとの最新の報告を残高として足す。
@@ -57,7 +57,7 @@ export default function Shorts() {
             <div className="list-head" style={{ gridTemplateColumns: COLS }}>
               <span>銘柄名・{change ? "増減した機関" : "機関数"}</span><span className="text-right">{change ? "増減" : "合計"}</span>
             </div>
-            {rows.slice(0, limit).map(([code, total, holders, chg, movers, nMovers]) => {
+            {rows.slice(0, limit).map(([code, total, holders, chg, movers, nMovers, sh, shAp, shChg, shChgAp]) => {
               const r = data!.byCode.get(code);
               return (
                 <button key={code} className="list-row" style={{ gridTemplateColumns: COLS }} onClick={() => go(`stock/${code}`)}>
@@ -72,11 +72,13 @@ export default function Shorts() {
                     {change ? (
                       <>
                         <span className="block text-[15px] font-bold num">{signed(chg, 2)}<span className="text-[11px] t-2 font-semibold">pt</span></span>
+                        {shChg != null && <span className="block text-[11.5px] t-accent num">{sharesShort(shChg, shChgAp, true)}</span>}
                         <span className="block text-[10.5px] t-3 num">合計 {num(total, 2)}%</span>
                       </>
                     ) : (
                       <>
                         <span className="block text-[15px] font-bold num">{num(total, 2)}<span className="text-[11px] t-2 font-semibold">%</span></span>
+                        {sh != null && <span className="block text-[11.5px] t-accent num">{sharesShort(sh, shAp)}</span>}
                         {chg != null && <span className="block text-[10.5px] t-3 num">{mdDate(d.latest.date)} {signed(chg, 2)}pt</span>}
                       </>
                     )}

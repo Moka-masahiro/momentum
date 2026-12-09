@@ -5,7 +5,7 @@ import Radar from "../components/Radar";
 import StockChart from "../components/StockChart";
 import LineChart, { type LineDef } from "../components/LineChart";
 import { Card, Delta, Disclaimer, ErrorBox, Icon, Loading, RankBadge, SessionBadge, SessionNote, Sheet, THEME_STATE, WhyChip } from "../components/ui";
-import { histSpan, mdDate, mdTime, num, pct, shares, signed, yen, yenLarge } from "../format";
+import { histSpan, mdDate, mdTime, num, pct, shares, sharesShort, signed, yen, yenLarge } from "../format";
 import { METRICS, RANK_TEXT, type MetricInfo } from "../metrics";
 import { back, go, rememberStock } from "../router";
 import { RxLine } from "../components/Reaction";
@@ -316,6 +316,7 @@ function ShortPosCard({ s }: { s: StockShortPos }) {
         <div>
           <div className="note !text-[11px]">合計（{s.holders.length}社）</div>
           <div className="text-[26px] font-extrabold leading-none num">{num(s.total, 2)}<span className="text-[14px] t-2 ml-0.5">%</span></div>
+          {s.shares != null && <div className="text-[13px] font-bold t-accent num mt-1">{s.shares_approx ? "約" : ""}{num(s.shares, 0)}株</div>}
         </div>
         {pts >= 2 && (
           <div className="text-right">
@@ -326,12 +327,17 @@ function ShortPosCard({ s }: { s: StockShortPos }) {
       </div>
       {s.holders.length > 0 ? (
         <table className="tbl mt-2">
-          <thead><tr><th>機関</th><th>割合</th><th>計算日</th></tr></thead>
+          <thead><tr><th>機関</th><th>割合・株数</th><th>計算日</th></tr></thead>
           <tbody>
             {s.holders.map((h) => (
               <tr key={h.holder}>
                 <td style={{ whiteSpace: "normal" }}>{h.holder}</td>
-                <td className="num">{num(h.ratio, 2)}%</td>
+                <td className="num">
+                  {num(h.ratio, 2)}%
+                  {h.shares !== undefined && (
+                    <span className="block text-[11.5px] t-accent">{h.shares == null ? "—" : `${h.shares_approx ? "約" : ""}${num(h.shares, 0)}株`}</span>
+                  )}
+                </td>
                 <td>{mdDate(h.calc_date)}</td>
               </tr>
             ))}
@@ -347,7 +353,8 @@ function ShortPosCard({ s }: { s: StockShortPos }) {
             <div key={x.holder} className="text-[12.5px] leading-snug flex justify-between gap-2">
               <span className="min-w-0">{x.holder}</span>
               <span className="num shrink-0">
-                {x.prev == null ? "初めて" : `${num(x.prev, 2)}`}→{num(x.ratio, 2)}%（{signed(x.change, 2)}pt）{x.end ? "・0.5%未満になり対象外" : ""}
+                {x.prev == null ? "初めて" : `${num(x.prev, 2)}`}→{num(x.ratio, 2)}%（{signed(x.change, 2)}pt
+                {x.shares_change != null ? `・${sharesShort(x.shares_change, x.shares_approx, true)}` : ""}）{x.end ? "・0.5%未満になり対象外" : ""}
               </span>
             </div>
           ))}
@@ -358,6 +365,8 @@ function ShortPosCard({ s }: { s: StockShortPos }) {
         記録より前から変わっていない機関は入らないので、記録を始めてしばらくは少なめに出ます。
         {pts < 2 ? " 推移の線は、記録の最初の5日分を除いて、点が2つ以上たまってから出ます。" : ""}
         「初めて」は、0.5%に届いて初めての報告です。
+        株数は報告の「空売り残高数量」です。12/9 より前に記録した報告で株数の無いものや、前回の報告の株数（JPX のファイルに載らない）は、
+        同じ銘柄の報告から逆算した発行済株式数 × 割合の概算で、「約」をつけています。
       </p>
     </Card>
   );

@@ -47,6 +47,16 @@ export function shares(v: number | null | undefined): string {
   return `${num(v)}株`;
 }
 
+/**
+ * shares と同じ書き方（「20.0万株」「1,234万株」「9,900株」）に、概算なら「約」、sign なら +・−（0 は ±）を付ける。
+ * 空売り残高の株数（機関の報告）に使う
+ */
+export function sharesShort(v: number | null | undefined, approx = false, sign = false): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  const s = sign ? (v > 0 ? "+" : v < 0 ? "−" : "±") : v < 0 ? "−" : "";
+  return `${s}${approx ? "約" : ""}${shares(Math.abs(v))}`;
+}
+
 /** 日本式の色分け（上昇=赤 / 下落=青）。 */
 export function deltaClass(v: number | null | undefined): string {
   if (v == null || v === 0) return "t-muted";

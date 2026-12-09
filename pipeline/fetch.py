@@ -342,7 +342,11 @@ def fetch_short_positions(timeout: int = 60) -> pd.DataFrame:
 
 
 def parse_short_positions(raw: pd.DataFrame) -> pd.DataFrame:
-    """列: code, holder, calc_date, ratio, prev_ratio（割合は小数。0.0498 = 4.98%）"""
+    """列: code, holder, calc_date, ratio, prev_ratio, shares（割合は小数。0.0498 = 4.98%。shares は空売り残高の株数）
+
+    株数（「空売り残高数量」）の列が無いときは shares を空にする（割合だけでも読めるように）。
+    直近の報告の株数はファイルに載っていない（直近は割合だけ）。
+    """
     i, cells = _header_row(raw, "銘柄コード", "空売り残高割合", "直近空売り残高割合")
     cols = {
         "calc_date": _col(cells, "計算年月日", exact=True),
@@ -351,15 +355,22 @@ def parse_short_positions(raw: pd.DataFrame) -> pd.DataFrame:
         "ratio": _col(cells, "空売り残高割合", exact=True),
         "prev_ratio": _col(cells, "直近空売り残高割合", exact=True),
     }
+    try:
+        cols["shares"] = _col(cells, "空売り残高数量", exact=True)
+    except RuntimeError:
+        pass
     body = raw.iloc[i + 1:, list(cols.values())]
     body.columns = list(cols)
     body = body.assign(code=body["code"].map(code4)).dropna(subset=["code", "holder"])
+    shares = (pd.to_numeric(body["shares"].astype(str).str.replace(",", ""), errors="coerce")
+              if "shares" in body else pd.Series(float("nan"), index=body.index))
     return pd.DataFrame({
         "code": body["code"],
         "holder": body["holder"].str.strip(),
         "calc_date": pd.to_datetime(body["calc_date"], errors="coerce"),
         "ratio": pd.to_numeric(body["ratio"], errors="coerce"),
         "prev_ratio": pd.to_numeric(body["prev_ratio"], errors="coerce"),
+        "shares": shares,
     }).dropna(subset=["calc_date", "ratio"]).reset_index(drop=True)
 
 

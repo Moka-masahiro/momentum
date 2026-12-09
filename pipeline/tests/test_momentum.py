@@ -241,6 +241,9 @@ def test_parse_short_positions_by_header_names():
     assert len(s) == 1 and s.iloc[0]["code"] == "604A"
     assert s.iloc[0]["holder"] == "モルガン・スタンレーMUFG証券"
     assert abs(s.iloc[0]["ratio"] - 0.0157) < 1e-12 and abs(s.iloc[0]["prev_ratio"] - 0.0118) < 1e-12
+    assert s.iloc[0]["shares"] == 168300                     # 空売り残高数量（株数）
+    no_sh = raw.drop(columns=[11])                           # 株数の列が無い形式でも、割合だけで読める
+    assert fetch.parse_short_positions(no_sh)["shares"].isna().all()
 
 
 def test_parse_margin_flags_ignores_marks_in_names():
@@ -1361,9 +1364,11 @@ def test_temperature_counts_ups_and_downs_of_prime_stocks_only():
 # --- 機関の空売り残高の履歴 -----------------------------------------------------------------
 
 def _pos(rows):
+    rows = [list(r) + [None] * (len(short_positions.COLUMNS) - len(r)) for r in rows]   # 株数を省いた行は株数なし
     df = pd.DataFrame(rows, columns=short_positions.COLUMNS)
     df["calc_date"] = pd.to_datetime(df["calc_date"])
     df["prev_ratio"] = pd.to_numeric(df["prev_ratio"])
+    df["shares"] = pd.to_numeric(df["shares"])
     return df
 
 
@@ -1402,6 +1407,55 @@ def test_short_positions_keep_the_latest_report_per_holder_and_drop_end_reports(
     _, det2 = short_positions.for_screen(more, {"1111", "2222", "3333"})
     assert det2["1111"]["series"] == {"dates": ["2026-12-08"], "values": [1.2]}
     assert short_positions.for_screen({}, {"1111"}) == (None, {})
+
+
+def test_short_positions_shares_exact_from_reports_and_approx_when_missing():
+    # 1111 は発行済 1,000万株。Alpha は記録に株数つきの前の報告があるので増減は実数。
+    # ベータ証券の前の報告は株数の無い記録（v1）なので、残高の株数は 割合 × 推定の発行済株式数 で概算
+    hist = {
+        "2026-12-01": _pos([["1111", "Alpha", "2026-11-27", 0.0100, None, 100000],
+                            ["1111", "ベータ証券", "2026-11-27", 0.0060, None]]),
+        "2026-12-02": _pos([["1111", "Alpha", "2026-11-30", 0.0120, 0.0100, 120000],
+                            ["2222", "Gamma", "2026-11-30", 0.0080, 0.0050, 40000]]),   # 前の報告は記録に無い
+    }
+    doc, det = short_positions.for_screen(hist, {"1111", "2222"})
+    rows = {r[0]: r for r in doc["rows"]}
+    assert doc["columns"][6:] == ["shares", "shares_approx", "shares_change", "shares_change_approx"]
+    assert rows["1111"][6:] == [180000, True, 20000, False]       # 120,000 + 概算 60,000 / 増減 +20,000（実数）
+    assert rows["2222"][6:] == [40000, False, 15000, True]        # 前は 0.5% × 500万株 = 25,000 の概算
+    h = {x["holder"]: x for x in det["1111"]["holders"]}
+    assert (h["Alpha"]["shares"], h["Alpha"]["shares_approx"]) == (120000, False)
+    assert (h["ベータ証券"]["shares"], h["ベータ証券"]["shares_approx"]) == (60000, True)
+    assert (det["1111"]["shares"], det["1111"]["shares_approx"]) == (180000, True)
+    first = short_positions.latest_changes(_pos([["3333", "New", "2026-11-30", 0.0055, None, 5500]]))
+    assert first["3333"][0]["shares_change"] == 5500 and not first["3333"][0]["shares_approx"]   # 初めての報告は前が 0
+    # 株数がどこにも無い銘柄は出さない
+    _, det2 = short_positions.for_screen({"2026-12-01": _pos([["4444", "X", "2026-11-27", 0.006, None]])}, {"4444"})
+    assert det2["4444"]["shares"] is None and det2["4444"]["holders"][0]["shares"] is None
+
+
+def test_short_positions_record_upgrades_days_saved_without_shares():
+    import json
+    import tempfile
+    key = _short_key()
+    orig = (fetch.short_position_links, fetch.fetch_short_position_file)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            # 株数の無い形式（v1）で書いた日を作る
+            doc = {"v": 1, "date": "2026-12-07", "rows": [["1111", "Alpha", "2026-12-04", 0.006, None]],
+                   "source": "u7", "saved": "2026-12-07 17:30"}
+            folder.joinpath("2026-12-07.bin").write_bytes(secure.seal(doc, key))
+            assert short_positions.load(folder, key)["2026-12-07"]["shares"].isna().all()
+            fetch.short_position_links = lambda timeout=60: {"2026-12-07": "u7", "2026-12-08": "u8"}
+            fetch.fetch_short_position_file = lambda url, timeout=60: _pos([["1111", "Alpha", "2026-12-04", 0.006, None, 60000]])
+            rec = short_positions.record(folder, key)
+            assert rec["saved"] == ["2026-12-08"] and rec["upgraded"] == ["2026-12-07"]
+            assert short_positions.load(folder, key)["2026-12-07"]["shares"].iloc[0] == 60000
+            assert "upgraded" not in short_positions.record(folder, key)      # 書き直すのは1回だけ
+            assert json.loads(json.dumps(rec)) == rec
+    finally:
+        fetch.short_position_links, fetch.fetch_short_position_file = orig
 
 
 def test_short_positions_record_takes_only_missing_days_and_skips_unreadable_files():

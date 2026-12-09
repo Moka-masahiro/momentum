@@ -665,8 +665,13 @@ export interface ShortPosSummary {
   changed: number;              // 最も新しい公表日に報告のあった銘柄数
 }
 
-/** [code, 合計（%）, 機関数, 直近の公表日の増減（ポイント。報告が無ければ null）, 増減した機関名（3つまで）, 増減した機関数] */
-export type ShortPosRow = [string, number, number, number | null, string[], number];
+/**
+ * [code, 合計（%）, 機関数, 直近の公表日の増減（ポイント。報告が無ければ null）, 増減した機関名（3つまで）, 増減した機関数,
+ *  合計の株数（出せなければ null）, 株数に概算を含むか, 直近の公表日の株数の増減, 増減に概算を含むか]
+ * 株数の4つは 2026-12-09 から（それより前のデータには無い）
+ */
+export type ShortPosRow = [string, number, number, number | null, string[], number,
+  (number | null)?, boolean?, (number | null)?, boolean?];
 
 export interface ShortPosDoc {
   first: string;
@@ -687,11 +692,17 @@ export interface ShortPosReport {
   calc_date: string;
   first: boolean;
   end: boolean;                 // 0.5% 未満になった（終了の報告）
+  shares?: number | null;       // 報告の株数（無ければ概算。出せなければ null）
+  shares_change?: number | null;
+  shares_approx?: boolean;      // 株数か増減に概算を含む
 }
 
 export interface StockShortPos {
   total: number;
-  holders: { holder: string; ratio: number; calc_date: string; prev: number | null; day: string }[];
+  shares?: number | null;       // 合計の株数（出せなければ null）
+  shares_approx?: boolean;
+  holders: { holder: string; ratio: number; calc_date: string; prev: number | null; day: string;
+             shares?: number | null; shares_approx?: boolean }[];
   latest: ShortPosReport[];     // 最も新しい公表日に載った、この銘柄の報告
   series: Series;               // 公表日ごとの合計（%）
   first: string;
