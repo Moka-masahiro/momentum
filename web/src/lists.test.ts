@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { filterFlags, sortShorts } from "./lists.ts";
 import { sharesShort } from "./format.ts";
+import { BAND_LABEL, isShortSpan, positionSentence, shareText, spanText } from "./temperature.ts";
 import type { ShortPosRow } from "./types.ts";
 
 /* ---------- 規制・注意の対象 ---------- */
@@ -53,3 +54,22 @@ assert.equal(sharesShort(20000, false, true), "+2.0万株");
 assert.equal(sharesShort(null), "—");
 
 console.log("ok   lists.test.ts");
+
+/* ---------- 相場の温度: 過去の中での位置 ---------- */
+{
+  const pos = {
+    from: "2024-12-10", days: 461, q05: 88.5, q20: 97.1, q80: 121.7, q95: 136.2, rank: 0.49, band: "mid" as const,
+    conv_lo: 70, conv_hi: 120, conv_lo_share: 0, conv_hi_share: 0.245,
+  };
+  assert.equal(spanText("1965-01-05", 15198), "1965年1月からの15,198日");
+  assert.equal(
+    positionSentence(pos, (v) => `${v.toFixed(1)}%`),
+    "2024年12月からの461日を高い順に並べると、今は真ん中の6割（ふつうの範囲）に入ります。高め（上位2割）は 121.7% 以上、低め（下位2割）は 97.1% 以下です。",
+  );
+  assert.ok(positionSentence({ ...pos, band: "top5" }, String).includes("上位5%（めったにない高さ）"));
+  assert.equal(BAND_LABEL.top5, "めったにない高さ");
+  assert.equal(shareText(0.245), "25%");
+  assert.equal(shareText(0), "0%");
+  assert.equal(shareText(0.003), "1%未満");
+  assert.ok(isShortSpan(461) && !isShortSpan(15198));
+}

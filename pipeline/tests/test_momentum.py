@@ -1361,6 +1361,37 @@ def test_temperature_counts_ups_and_downs_of_prime_stocks_only():
     assert out["dev"]["value"] is not None and out["dev"]["date"] == "2026-02-09"
 
 
+
+def test_temperature_position_bands_and_conventional_levels():
+    idx = pd.bdate_range("2024-01-01", periods=101)
+    base = list(range(100))                                              # 0〜99 を1日ずつ
+    pos = temperature.position(pd.Series(base + [50.0], index=idx), (10.0, 90.0), 1)
+    assert pos["band"] == "mid" and pos["days"] == 101 and pos["from"] == "2024-01-01"
+    assert pos["q05"] < pos["q20"] < pos["q80"] < pos["q95"]
+    assert pos["rank"] == round(50 / 101, 3)                              # 今の 50 より低いのは 0〜49 の50日
+    assert pos["conv_hi_share"] == round(10 / 101, 3)                     # 90 以上: 90〜99 の10日
+    assert pos["conv_lo_share"] == round(11 / 101, 3)                     # 10 以下: 0〜10 の11日
+    assert temperature.position(pd.Series(base + [99.0], index=idx), (10.0, 90.0), 1)["band"] == "top5"
+    assert temperature.position(pd.Series(base + [85.0], index=idx), (10.0, 90.0), 1)["band"] == "high"
+    assert temperature.position(pd.Series(base + [0.0], index=idx), (10.0, 90.0), 1)["band"] == "bottom5"
+    assert temperature.position(pd.Series(base + [12.0], index=idx), (10.0, 90.0), 1)["band"] == "low"
+    assert temperature.position(pd.Series([1.0] * 10, index=idx[:10]), (0, 2), 1) is None   # 少なすぎる日は出さない
+
+
+def test_temperature_deviation_position_uses_the_long_history_when_it_matches():
+    long_ix = pd.Series(100 + np.sin(np.arange(400) / 7) * 5, index=pd.bdate_range("2020-01-01", periods=400))
+    short_ix = long_ix.iloc[-60:]
+    close = pd.DataFrame({"A": range(60)}, index=short_ix.index, dtype=float)
+    master = pd.DataFrame({"market": ["プライム（内国株式）"]}, index=["A"])
+    with_long = temperature.compute(close, master, short_ix, long_ix)["dev"]
+    assert with_long["pos"]["from"] == long_ix.index[24].strftime("%Y-%m-%d")      # 全期間で数える
+    assert with_long["from"] == short_ix.index[24].strftime("%Y-%m-%d")            # 範囲はこれまでどおり直近だけ
+    without = temperature.compute(close, master, short_ix)["dev"]
+    assert without["pos"]["from"] == with_long["from"]                               # 全期間が無ければ直近で数える
+    shifted = long_ix.copy(); shifted.iloc[-1] += 1                                  # 最後の値が食い違う取り方なら使わない
+    assert temperature.compute(close, master, short_ix, shifted)["dev"]["pos"]["from"] == with_long["from"]
+
+
 # --- 機関の空売り残高の履歴 -----------------------------------------------------------------
 
 def _pos(rows):

@@ -633,6 +633,22 @@ interface TempRange {
   days: number;                 // 範囲を数えた日数
 }
 
+/** 過去の中での位置（temperature.position）。良い悪いや先行きは言わない */
+export interface TempPosition {
+  from: string;                 // 数えた最初の日
+  days: number;                 // 数えた日数
+  q05: number;                  // 下位5%の境目
+  q20: number;                  // 下位2割の境目
+  q80: number;                  // 上位2割の境目
+  q95: number;                  // 上位5%の境目
+  rank: number;                 // 今より低い日の割合（0〜1）
+  band: "top5" | "high" | "mid" | "low" | "bottom5";
+  conv_lo: number;              // 一般に言われる目安（騰落レシオ 70・乖離率 −5）
+  conv_hi: number;              // 同（騰落レシオ 120・乖離率 +5）
+  conv_lo_share: number;        // 目安以下だった日の割合（0〜1）
+  conv_hi_share: number;        // 目安以上だった日の割合（0〜1）
+}
+
 export interface Temperature {
   adr?: TempRange & {
     date: string;
@@ -644,6 +660,7 @@ export interface Temperature {
     down: number;
     stocks: number;             // 対象（プライム）の銘柄数
     series: Series;             // 直近60日
+    pos?: TempPosition | null;  // 過去の中での位置（約2年。古いデータには無い）
   };
   dev?: TempRange & {
     date: string;
@@ -651,6 +668,7 @@ export interface Temperature {
     close: number | null;
     ma25: number | null;
     series: Series;
+    pos?: TempPosition | null;  // 過去の中での位置（日経平均の全期間。古いデータには無い）
   };
 }
 

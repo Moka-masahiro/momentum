@@ -8,12 +8,20 @@
 - 乖離率 =（終値 ÷ 25日単純移動平均 − 1）× 100。日経平均は ^N225
 - 範囲は、取得している約2年分のうち計算できる日すべての最小〜最大
 - 昼の更新（前場の引け後）では、当日の値は前場の終値までの途中経過
+- 過去の中での位置（pos）: 計算できる日すべてを並べたときの、上下5%・20% の境目と、今の値がどの段に入るか。
+  騰落レシオは日足の約2年分、乖離率は日経平均の全期間（1965年〜）で数える。良い悪いや先行きは言わない。
+  一般に言われる目安（騰落レシオ 120%・70%、乖離率 ±5%）は、過去にその水準だった日の割合と並べて出す
 """
 import pandas as pd
 
 ADR_DAYS = 25
 MA_DAYS = 25
 SPARK_DAYS = 60
+# 一般に言われる目安（このアプリの判定には使わない。過去にその水準だった日の割合と並べて出すだけ）
+ADR_CONV = (70.0, 120.0)
+DEV_CONV = (-5.0, 5.0)
+# 段の境目（下位5%・20%、上位20%・5%）
+BANDS = (0.05, 0.20, 0.80, 0.95)
 
 
 def _r(x, nd=1):
@@ -29,6 +37,29 @@ def _range(s: pd.Series, nd: int) -> dict:
     return {"min": _r(s.min(), nd), "max": _r(s.max(), nd),
             "min_date": s.idxmin().strftime("%Y-%m-%d"), "max_date": s.idxmax().strftime("%Y-%m-%d"),
             "from": s.index[0].strftime("%Y-%m-%d"), "days": int(len(s))}
+
+
+def position(s: pd.Series, conv: tuple[float, float], nd: int) -> dict | None:
+    """過去の中での位置。s は計算できる日すべて（最後が今の値）。
+
+    段: bottom5（下位5%）/ low（下位5〜20%）/ mid（真ん中の6割）/ high（上位5〜20%）/ top5（上位5%）。
+    境目の値ちょうどは、外側の段に入れる（「〜以上」「〜以下」と書くため）。rank は今より低い日の割合（0〜1。帯の上の位置）。
+    """
+    s = s.dropna()
+    if len(s) < 20:
+        return None
+    v = float(s.iloc[-1])
+    q05, q20, q80, q95 = (float(s.quantile(b)) for b in BANDS)
+    band = ("top5" if v >= q95 else "high" if v >= q80 else
+            "bottom5" if v <= q05 else "low" if v <= q20 else "mid")
+    lo, hi = conv
+    return {
+        "from": s.index[0].strftime("%Y-%m-%d"), "days": int(len(s)),
+        "q05": _r(q05, nd), "q20": _r(q20, nd), "q80": _r(q80, nd), "q95": _r(q95, nd),
+        "rank": round(float((s < v).mean()), 3), "band": band,
+        "conv_lo": lo, "conv_hi": hi,
+        "conv_lo_share": round(float((s <= lo).mean()), 3), "conv_hi_share": round(float((s >= hi).mean()), 3),
+    }
 
 
 def advance_decline(close: pd.DataFrame, master: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series, int]:
@@ -49,7 +80,9 @@ def deviation(index: pd.Series) -> tuple[pd.Series, pd.Series]:
     return ((idx / ma - 1) * 100).dropna(), ma
 
 
-def compute(close: pd.DataFrame, master: pd.DataFrame, index: pd.Series) -> dict | None:
+def compute(close: pd.DataFrame, master: pd.DataFrame, index: pd.Series,
+            index_long: pd.Series | None = None) -> dict | None:
+    """index は直近約2年（範囲と小さな線）、index_long は全期間（過去の中での位置）。無ければ index で数える。"""
     out = {}
     ratio, up, down, n = advance_decline(close, master)
     if len(ratio) >= 2:
@@ -61,6 +94,7 @@ def compute(close: pd.DataFrame, master: pd.DataFrame, index: pd.Series) -> dict
             "change": _r(_r(ratio.iloc[-1]) - _r(ratio.iloc[-2])),
             "up": int(up.loc[last]), "down": int(down.loc[last]), "stocks": n,
             "series": _series(ratio, 1), **_range(ratio, 1),
+            "pos": position(ratio, ADR_CONV, 1),
         }
     dev, ma = deviation(index) if index is not None else (pd.Series(dtype=float), None)
     if len(dev):
@@ -69,5 +103,15 @@ def compute(close: pd.DataFrame, master: pd.DataFrame, index: pd.Series) -> dict
             "date": last.strftime("%Y-%m-%d"), "value": _r(dev.iloc[-1], 2),
             "close": _r(index.loc[last], 2), "ma25": _r(ma.loc[last], 2),
             "series": _series(dev, 2), **_range(dev, 1),
+            "pos": _dev_position(dev, index_long),
         }
     return out or None
+
+
+def _dev_position(dev: pd.Series, index_long: pd.Series | None) -> dict | None:
+    """乖離率の位置は全期間で数える。全期間の最後の日が直近と違う（取り方が違う）ときは、直近の分で数える。"""
+    if index_long is not None and len(index_long.dropna()) > len(dev):
+        long_dev, _ = deviation(index_long)
+        if len(long_dev) and long_dev.index[-1] == dev.index[-1] and abs(long_dev.iloc[-1] - dev.iloc[-1]) < 1e-6:
+            return position(long_dev, DEV_CONV, 1)
+    return position(dev, DEV_CONV, 1)

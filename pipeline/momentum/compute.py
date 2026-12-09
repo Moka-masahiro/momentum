@@ -46,6 +46,7 @@ class State:
     short_selling: dict | None = None     # 東証全体の空売り比率（short_history.for_screen。build.py が入れる）
     vix: dict | None = None               # VIX の3つの状態（vix.states。build.py が入れる。取れなければ None）
     temperature: dict | None = None       # 相場の温度（temperature.compute。build.py が入れる）
+    index_long: pd.Series | None = None   # 日経平均の全期間の終値（相場の温度の「過去の中での位置」だけに使う。build.py が入れる）
     short_positions: tuple | None = None  # 機関の空売り残高 (一覧, 銘柄ごとの内訳)（short_positions.for_screen）
     flag_list: dict | None = None         # 規制・注意の対象の一覧（flag_history.for_screen）
 

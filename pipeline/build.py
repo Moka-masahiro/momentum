@@ -192,6 +192,9 @@ def main() -> int:
         logger.info("light: reusing the data fetched at %s", kept["status"].get("built"))
     else:
         bars, index, master, failed = _load(args)
+    # 日経平均は全期間を取っている（相場の温度の「過去の中での位置」用）。ほかの計算には、これまでどおり日足と同じ期間だけ渡す
+    index_long = index
+    index = _recent_index(index, bars)
     coverage = bars["code"].nunique() / max(len(master), 1)
     latest = pd.to_datetime(bars["date"]).max()
     logger.info("bars: %d rows, %d codes (%.1f%%), latest %s, failed %d",
@@ -222,11 +225,12 @@ def main() -> int:
                 return 1
     # 残すのは大引け後の取得結果だけ（開示だけの更新は、大引けのデータにしか行わない）。計算に渡す前の状態を残す
     keeping = bool(args.keep) and not kept and session == "close"
-    fetched_blob = pickle.dumps({"bars": bars, "index": index, "master": master, "failed": failed},
+    fetched_blob = pickle.dumps({"bars": bars, "index": index_long, "master": master, "failed": failed},
                                 protocol=pickle.HIGHEST_PROTOCOL) if keeping else None
 
     panel = data.make_panel(bars, master)
     st = compute(panel, index)
+    st.index_long = index_long
     st.session = session
     st.themes, theme_moves = _themes(st)
     now = pd.Timestamp(datetime.now(JST).replace(tzinfo=None))
@@ -455,7 +459,7 @@ def _short_selling(args, key: bytes, record: bool):
 def _temperature(st):
     """相場の温度（騰落レシオ・日経平均の25日線からの乖離率）。取得済みの日足から計算する。作れなくても公開は止めない。"""
     try:
-        out = temperature.compute(st.panel.close, st.panel.master, st.index)
+        out = temperature.compute(st.panel.close, st.panel.master, st.index, st.index_long)
         if out:
             a, d = out.get("adr") or {}, out.get("dev") or {}
             logger.info("temperature: adr %s %s (%s stocks), dev %s %s", a.get("date"), a.get("value"), a.get("stocks"),
@@ -614,6 +618,13 @@ def _load_extras(args, dates: pd.DatetimeIndex, now: pd.Timestamp) -> reasons.Ex
     return ex
 
 
+def _recent_index(index: pd.Series, bars: pd.DataFrame) -> pd.Series:
+    """日経平均を日足の最初の日から後だけにする（全期間を取るようにする前と同じ期間で計算するため）。"""
+    if index is None or not len(index) or bars is None or not len(bars):
+        return index
+    return index[index.index >= pd.to_datetime(bars["date"]).min()]
+
+
 def _load(args):
     if args.cache and Path(args.cache).exists():
         logger.info("loading cache %s", args.cache)
@@ -623,7 +634,7 @@ def _load(args):
     if args.limit:
         master = master.head(args.limit)
     bars, failed = fetch.fetch_bars(master["code"].tolist())
-    index = fetch.fetch_index("^N225")
+    index = fetch.fetch_index("^N225", period="max")   # 全期間（1965年〜）。ほかの計算には _recent_index で切って渡す
     if args.cache:
         Path(args.cache).parent.mkdir(parents=True, exist_ok=True)
         pd.to_pickle({"bars": bars, "index": index, "master": master, "failed": failed}, args.cache)

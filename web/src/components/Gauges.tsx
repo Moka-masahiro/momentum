@@ -8,7 +8,8 @@ import { Card } from "./ui";
 import Spark from "./Spark";
 import { histSpan, mdDate, num, signed, slashDate } from "../format";
 import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, perSteps, saveEps, todayJst } from "../eps";
-import type { Home as HomeData, ShortSelling, VixCross, VixStates } from "../types";
+import { BAND_LABEL, isShortSpan, positionSentence, shareText } from "../temperature";
+import type { Home as HomeData, ShortSelling, TempPosition, VixCross, VixStates } from "../types";
 
 /* ---------- 相場の温度（騰落レシオ・25日線からの乖離率） ---------- */
 
@@ -40,6 +41,7 @@ function AdrTile({ a, am }: { a: NonNullable<NonNullable<HomeData["temperature"]
           <div className="text-[28px] font-extrabold leading-none num mt-0.5">
             {num(a.value, 1)}<span className="text-[14px] t-2 ml-0.5">%</span>
           </div>
+          {a.pos && <BandPill p={a.pos} />}
           <div className="note !text-[11.5px] mt-1">
             {mdDate(a.prev_date)} の {num(a.prev, 1)}% から <span className="t-1 num">{signed(a.change, 1)}</span> ポイント
           </div>
@@ -49,7 +51,12 @@ function AdrTile({ a, am }: { a: NonNullable<NonNullable<HomeData["temperature"]
           <div className="note !text-[10px]">直近60日・点線は100%</div>
         </div>
       </div>
-      <TempRangeLine label="過去2年の範囲" lo={a.min} hi={a.max} v={a.value} unit="%" from={a.from} days={a.days} digits={1} />
+      {a.pos ? (
+        <TempPositionBlock p={a.pos} f={(v) => `${num(v, 1)}%`}
+          conv={`一般に「${num(a.pos.conv_hi, 0)}%以上で買われすぎ」「${num(a.pos.conv_lo, 0)}%以下で売られすぎ」と言われます。この期間では、${num(a.pos.conv_hi, 0)}%以上は ${shareText(a.pos.conv_hi_share)}、${num(a.pos.conv_lo, 0)}%以下は ${shareText(a.pos.conv_lo_share)} の日でした（このアプリの判定ではありません）。`} />
+      ) : (
+        <TempRangeLine label="過去2年の範囲" lo={a.min} hi={a.max} v={a.value} unit="%" from={a.from} days={a.days} digits={1} />
+      )}
       <div className="note !text-[11px] mt-1">
         {mdDate(a.date)} の{am ? "前場の終値まで（途中の値）" : "終値時点"}。25日間の値上がり {num(a.up)}・値下がり {num(a.down)}（銘柄数の合計。前日と同じ値は数えない）。
         対象はプライムの {num(a.stocks)} 銘柄です。
@@ -67,16 +74,67 @@ function DevTile({ d, am }: { d: NonNullable<NonNullable<HomeData["temperature"]
           <div className="text-[28px] font-extrabold leading-none num mt-0.5">
             {signed(d.value, 2)}<span className="text-[14px] t-2 ml-0.5">%</span>
           </div>
+          {d.pos && <BandPill p={d.pos} />}
         </div>
         <div className="text-right text-[12px] leading-snug">
           <div><span className="t-2">{am ? "前場 " : "終値 "}</span><b className="num">{num(d.close, 2)}</b></div>
           <div><span className="t-2">25日線 </span><b className="num">{num(d.ma25, 2)}</b></div>
         </div>
       </div>
-      <TempRangeLine label="過去2年の範囲" lo={d.min} hi={d.max} v={d.value} unit="%" from={d.from} days={d.days} digits={1} signedValues />
+      {d.pos ? (
+        <TempPositionBlock p={d.pos} f={(v) => `${signed(v, 1)}%`}
+          conv={`一般に「±${num(d.pos.conv_hi, 0)}%前後」が行き過ぎの目安と言われます。この期間では、${signed(d.pos.conv_hi, 0)}%以上は ${shareText(d.pos.conv_hi_share)}、${signed(d.pos.conv_lo, 0)}%以下は ${shareText(d.pos.conv_lo_share)} の日でした（このアプリの判定ではありません）。`} />
+      ) : (
+        <TempRangeLine label="過去2年の範囲" lo={d.min} hi={d.max} v={d.value} unit="%" from={d.from} days={d.days} digits={1} signedValues />
+      )}
       <div className="note !text-[11px] mt-1">
         {mdDate(d.date)} の{am ? "前場の値（途中の値）" : "終値時点"}。（終値 ÷ 25日単純移動平均 − 1）× 100{am ? "。当日は前場の値を終値の代わりに使っています" : ""}。
       </div>
+    </div>
+  );
+}
+
+/* 段の色: 低い側は青、高い側は赤（このアプリの下げ・上げの色に合わせた濃淡。良い悪いの意味は持たせない） */
+const BAND_BG: Record<TempPosition["band"], string> = {
+  bottom5: "rgba(110,168,255,0.75)", low: "rgba(110,168,255,0.35)", mid: "var(--grid)",
+  high: "rgba(255,112,112,0.35)", top5: "rgba(255,112,112,0.75)",
+};
+const BAND_ORDER: [TempPosition["band"], number][] = [["bottom5", 5], ["low", 15], ["mid", 60], ["high", 15], ["top5", 5]];
+
+function BandPill({ p }: { p: TempPosition }) {
+  return (
+    <div className="mt-1.5">
+      <span className="inline-block text-[11.5px] font-semibold rounded-md px-2 py-0.5"
+        style={{ background: BAND_BG[p.band], color: "var(--text-1)" }}>
+        {BAND_LABEL[p.band]}
+      </span>
+    </div>
+  );
+}
+
+/** 過去の中での位置: 5段の帯（幅は日数の割合）と今の位置、境目の値、一文、一般に言われる目安 */
+function TempPositionBlock({ p, f, conv }: { p: TempPosition; f: (v: number) => string; conv: string }) {
+  const x = Math.min(Math.max(p.rank, 0), 1) * 100;
+  return (
+    <div className="mt-2.5">
+      <div className="relative pt-1" aria-hidden="true">
+        <div className="flex h-2.5 rounded overflow-hidden">
+          {BAND_ORDER.map(([b, w]) => <div key={b} style={{ width: `${w}%`, background: BAND_BG[b] }} />)}
+        </div>
+        <div className="absolute w-[3px] h-[18px] -ml-[1.5px] rounded-sm" style={{ left: `${x}%`, top: 0, background: "var(--text-1)" }} />
+      </div>
+      <div className="flex text-[10.5px] t-3 mt-1 num" aria-hidden="true">
+        <span style={{ width: "5%" }} />
+        <span className="text-right" style={{ width: "15%" }}>{f(p.q20)}</span>
+        <span className="text-center" style={{ width: "60%" }}>ふつう</span>
+        <span style={{ width: "15%" }}>{f(p.q80)}</span>
+        <span style={{ width: "5%" }} />
+      </div>
+      <p className="text-[12.5px] leading-relaxed t-1 mt-1.5">{positionSentence(p, f)}</p>
+      <p className="note !text-[11px] mt-1">
+        めったにない高さ（上位5%）は {f(p.q95)} 以上、めったにない低さ（下位5%）は {f(p.q05)} 以下。{conv}
+        {isShortSpan(p.days) && `記録が約${Math.max(1, Math.round(p.days / 245))}年分だけなので、ここでの「ふつう」はこの期間の相場での話です。`}
+      </p>
     </div>
   );
 }
