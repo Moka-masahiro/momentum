@@ -217,7 +217,7 @@ function ReasonCard({ d }: { d: StockDetail }) {
         </ul>
       )}
 
-      <table className="tbl mt-3">
+      <table className="tbl tbl-wrap mt-3">
         <tbody>
           <tr><td>{r.session === "am" ? "前場の騰落率" : "当日の騰落率"}</td><td><Delta v={r.ret} digits={2} /></td></tr>
           <tr><td>業種（{r.sector ?? "—"}）の中央値</td><td><Delta v={r.sector_ret} /></td></tr>

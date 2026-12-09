@@ -501,6 +501,12 @@ button.tile:active,
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 項目名が長い表（値動きの理由など）: 項目名を折り返して、狭い画面でも表を枠の中に収める */
+.tbl-wrap td:first-child {
+  white-space: normal;
+  width: 45%;
+  padding-right: 10px;
+}
 
 .note {
   font-size: 11.5px;
