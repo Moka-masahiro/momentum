@@ -1,5 +1,5 @@
 {
- "built": "2026-12-09 17:24",
+ "built": "2026-12-09 23:24",
  "as_of": "2026-12-09",
  "session": "close",
  "stocks_listed": 3701,
@@ -8,7 +8,7 @@
  "adjustments": 2,
  "files": 3712,
  "size_mb": 32.8,
- "elapsed_sec": 332.1,
+ "elapsed_sec": 319.2,
  "reasons": {
   "disclosures": 8221,
   "disclosure_days_failed": 0,
@@ -19,9 +19,7 @@
   "unchecked": 0
  },
  "margin_history": {
-  "saved": [
-   "2026-12-08"
-  ],
+  "saved": [],
   "failed": {},
   "days": 29,
   "first": "2026-10-27",
@@ -38,9 +36,7 @@
   "elapsed_sec": 0.0
  },
  "short_history": {
-  "saved": [
-   "2026-12-09"
-  ],
+  "saved": [],
   "failed": {},
   "days": 7,
   "months": 11,
@@ -48,28 +44,27 @@
   "last": "2026-12-09"
  },
  "short_positions": {
-  "saved": [
-   "2026-12-09"
-  ],
+  "saved": [],
   "failed": {},
   "days": 7,
   "first": "2026-12-01",
-  "last": "2026-12-09"
+  "last": "2026-12-09",
+  "upgraded": [
+   "2026-12-01",
+   "2026-12-02",
+   "2026-12-03",
+   "2026-12-04",
+   "2026-12-07",
+   "2026-12-08",
+   "2026-12-09"
+  ]
  },
  "flag_history": {
-  "saved": [
-   "2026-12-08"
-  ],
+  "saved": [],
   "days": 2,
   "first": "2026-12-07",
   "last": "2026-12-08"
  },
  "vix": "2026-12-08",
- "kept": "kept-2026-12-09-17-24",
- "refreshed": {
-  "at": "2026-12-09 20:19",
-  "latest": "2026-12-09 18:30",
-  "new": 6,
-  "elapsed_sec": 61.2
- }
+ "kept": "kept-2026-12-09-23-24"
 }
