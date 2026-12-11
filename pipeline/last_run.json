@@ -10,7 +10,7 @@
  "size_mb": 32.8,
  "elapsed_sec": 267.4,
  "reasons": {
-  "disclosures": 7447,
+  "disclosures": 7449,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -67,9 +67,9 @@
  "vix": "2026-12-10",
  "kept": "kept-2026-12-11-17-23",
  "refreshed": {
-  "at": "2026-12-11 18:50",
-  "latest": "2026-12-11 18:00",
-  "new": 9,
-  "elapsed_sec": 62.5
+  "at": "2026-12-11 20:20",
+  "latest": "2026-12-11 19:25",
+  "new": 11,
+  "elapsed_sec": 87.2
  }
 }
