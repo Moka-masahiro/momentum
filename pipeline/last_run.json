@@ -1,16 +1,16 @@
 {
- "built": "2026-12-15 17:25",
- "as_of": "2026-12-15",
- "session": "close",
+ "built": "2026-12-16 12:00",
+ "as_of": "2026-12-16",
+ "session": "am",
  "stocks_listed": 3701,
  "stocks_fetched": 3701,
  "stocks_failed": 0,
  "adjustments": 2,
  "files": 3712,
  "size_mb": 32.5,
- "elapsed_sec": 377.3,
+ "elapsed_sec": 387.9,
  "reasons": {
-  "disclosures": 4103,
+  "disclosures": 4110,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -18,58 +18,5 @@
   "margin": true,
   "unchecked": 0
  },
- "margin_history": {
-  "saved": [
-   "2026-12-14"
-  ],
-  "failed": {},
-  "days": 33,
-  "first": "2026-10-27",
-  "last": "2026-12-14"
- },
- "disclosure_history": {
-  "saved": 1,
-  "backfilled": 0,
-  "failed": [],
-  "days": 764,
-  "first": "2024-11-11",
-  "last": "2026-12-14",
-  "missing": 0,
-  "elapsed_sec": 0.0
- },
- "short_history": {
-  "saved": [
-   "2026-12-15"
-  ],
-  "failed": {},
-  "days": 11,
-  "months": 11,
-  "first": "2026-12-01",
-  "last": "2026-12-15"
- },
- "short_positions": {
-  "saved": [
-   "2026-12-15"
-  ],
-  "failed": {},
-  "days": 11,
-  "first": "2026-12-01",
-  "last": "2026-12-15"
- },
- "flag_history": {
-  "saved": [
-   "2026-12-14"
-  ],
-  "days": 6,
-  "first": "2026-12-07",
-  "last": "2026-12-14"
- },
- "vix": "2026-12-15",
- "kept": "kept-2026-12-15-17-25",
- "refreshed": {
-  "at": "2026-12-16 08:39",
-  "latest": "2026-12-15 19:30",
-  "new": 19,
-  "elapsed_sec": 60.9
- }
+ "vix": "2026-12-15"
 }
