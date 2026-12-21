@@ -1,6 +1,6 @@
 import { api, paths, useData } from "../data";
-import { Card, Delta, ErrorBox, Icon, Loading, RankBadge, RowMarks, hasMarks } from "../components/ui";
-import { num, yen } from "../format";
+import { Card, ErrorBox, Icon, Loading } from "../components/ui";
+import { WatchRows } from "../components/StockRows";
 import { back, go } from "../router";
 import type { Home } from "../types";
 
@@ -17,33 +17,17 @@ export default function Watchlist() {
       {loading && !data && <Loading />}
       {error && !data && <ErrorBox message={error} onRetry={reload} />}
       {data && (
-        <Card sub="この端末の中に保存しています（外には送りません）。追加・削除は銘柄詳細の ☆ から。まとめて追加は設定から。印は、きょうの値動きの理由・引け後の開示・制度信用の売り長・当日のシグナル">
-          <div className="list-head" style={{ gridTemplateColumns: "1fr 70px 52px 52px 34px" }}>
-            <span>銘柄名</span><span className="text-right">株価</span><span className="text-right">前日比</span><span className="text-right">1か月</span><span className="text-center">ランク</span>
-          </div>
-          {rows.map((r) =>
-            r.missing ? (
-              <div key={r.code} className="list-row"><span className="t-3 text-[12px]">{r.code} 日足なし</span></div>
-            ) : (
-              <button key={r.code} className="list-row" style={{ gridTemplateColumns: "1fr 70px 52px 52px 34px" }} onClick={() => go(`stock/${r.code}`)}>
-                <span className="list-name">
-                  <b>{r.name}</b>
-                  <small className="list-sub wrap">
-                    {hasMarks(r) ? (
-                      <><span>{r.code}</span><RowMarks row={r} /></>
-                    ) : (
-                      <span>{r.code} · モメンタム度 {num(r.score)}{r.position ? ` · ${num(r.position)}位` : ""}</span>
-                    )}
-                  </small>
-                </span>
-                <span className="text-right text-[13px] num">{yen(r.close)}</span>
-                <span className="text-right text-[12px]"><Delta v={r.chg1} /></span>
-                <span className="text-right text-[12px]"><Delta v={r.chg20} /></span>
-                <span className="text-center"><RankBadge rank={r.rank} /></span>
-              </button>
-            ),
+        <Card title={`登録銘柄（${rows.length}）`} icon="star" link="まとめて追加" onLink={() => go("settings")}>
+          {rows.length ? <WatchRows rows={rows} /> : (
+            <div className="empty-watch">
+              <Icon name="star" size={32} />
+              <p className="font-semibold">まだ登録がありません</p>
+              <p className="prose">気になる銘柄の詳細画面で、右上の☆をタップしてください。</p>
+              <button className="btn-ghost" onClick={() => go("ranking")}>ランキングから探す</button>
+            </div>
           )}
-          {rows.length === 0 && <p className="note">まだ登録がありません。</p>}
+          <p className="note mt-3">リストはこの端末だけに保存されます。追加・削除は銘柄詳細の☆から行えます。</p>
+          {!!rows.length && <p className="note mt-1">銘柄コードの横はモメンタム度と順位。印は値動きの理由、テーマ、開示、制度信用の売り長、当日のシグナルです。</p>}
         </Card>
       )}
     </div>

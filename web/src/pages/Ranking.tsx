@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api, paths, useData } from "../data";
-import { Card, ErrorBox, Icon, Loading, RankBadge, Seg, ThemeChip, WhyNote } from "../components/ui";
-import { num, pct } from "../format";
-import { back, go } from "../router";
+import { Card, ErrorBox, Icon, Loading, Seg } from "../components/ui";
+import { RankingRows } from "../components/StockRows";
+import { num } from "../format";
+import { back } from "../router";
 import type { RankingResponse } from "../types";
 
 const TURNOVER = [
@@ -36,33 +37,15 @@ export default function Ranking() {
         {loading && !data && <Loading />}
         {error && !data && <ErrorBox message={error} onRetry={reload} />}
         {data && (
-          <Card className={loading ? "fade-stale" : ""} sub={`該当 ${num(data.count)} 銘柄 · 終値100円以上 · ${data.as_of.replace(/-/g, "/")} 時点`}>
-            <div className="list-head" style={{ gridTemplateColumns: "34px 1fr 54px auto 40px" }}>
-              <span>順位</span><span>銘柄名</span><span className="text-right">1か月</span><span className="text-right">モメンタム度</span><span className="text-center">ランク</span>
-            </div>
-            {data.items.map((r, i) => (
-              <button key={r.code} className="list-row" style={{ gridTemplateColumns: "34px 1fr 54px auto 40px" }} onClick={() => go(`stock/${r.code}`)}>
-                <span className="list-pos">#{i + 1}</span>
-                <span className="list-name">
-                  <b>{r.name}</b>
-                  <small className="list-sub">
-                    <span>{r.code} · {r.segment ?? "—"}{r.signals_today.length ? " · ⚡" : ""}</span>
-                    <ThemeChip row={r} />
-                    <WhyNote row={r} text={false} />
-                  </small>
-                </span>
-                <span className={`text-right text-[12px] num ${r.chg20 != null && r.chg20 >= 0 ? "t-up" : "t-down"}`}>{pct(r.chg20)}</span>
-                <span className="list-val">{num(r.score)}</span>
-                <span className="text-center"><RankBadge rank={r.rank} /></span>
-              </button>
-            ))}
+          <Card className={loading ? "fade-stale" : ""} sub={`該当 ${num(data.count)}銘柄 · 終値100円以上 · ${data.as_of.replace(/-/g, "/")}`}>
+            <RankingRows rows={data.items} />
             {data.items.length < data.count && limit < 500 && (
               <button className="btn-ghost w-full mt-2 text-[13px]" onClick={() => setLimit(Math.min(500, limit + 50))}>
                 さらに50件
               </button>
             )}
             <p className="note mt-3">
-              並びはモメンタム度の順（値が同じときは元の合成z値の順）。⚡は本日シグナルが出た銘柄。
+              モメンタム度のスコアが高い順に表示します。同点の場合は元の合成z値の順です。稲妻の印は本日シグナルが出た銘柄です。
               「ニュース」「需給」などは、きょう目立って動いた銘柄に付けた理由の手がかりです（タップすると詳細の「値動きの理由」で根拠を確認できます）。
               上位ほど「今のトレンドが強い」銘柄ですが、これまでの検証では、上位がその後も市場平均を上回るとは言えません（検証画面）。
             </p>

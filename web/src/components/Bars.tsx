@@ -35,11 +35,11 @@ export default function Bars({ bars, height = 120, domain }: { bars: Bar[]; heig
               <title>{`${b.label}: ${pct(b.value, 2)}`}</title>
             </rect>
             {showLabel && (
-              <text x={x + (bw - 6) / 2} y={v >= 0 ? y - 4 : y + h + 11} textAnchor="middle" fontSize={10} fill="#eaf4f8">
+              <text x={x + (bw - 6) / 2} y={v >= 0 ? y - 4 : y + h + 11} textAnchor="middle" fontSize={10} fill="#f4f7fc">
                 {pct(b.value, 1)}
               </text>
             )}
-            <text x={x + (bw - 6) / 2} y={height - 4} textAnchor="middle" fontSize={10} fill="#7b98a6">
+            <text x={x + (bw - 6) / 2} y={height - 4} textAnchor="middle" fontSize={10} fill="#9db1c9">
               {b.label}
             </text>
           </g>

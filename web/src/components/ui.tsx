@@ -1,14 +1,26 @@
-import { useEffect, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { deltaClass, num, pct, signed } from "../format";
 import type { Rank, Session, StockRow, ThemeState, Why } from "../types";
 
 /* ---------- アイコン（線画。currentColor で色を継ぐ） ---------- */
 
-const P = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const s = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true } as const;
   switch (name) {
+    case "podium":
+      return <svg {...s}><path {...P} d="M3 20V10h6V4h6v9h6v7zM9 10v10m6-7v7" /></svg>;
+    case "grid":
+      return <svg {...s}>{[3, 14].flatMap(x => [3, 14].map(y => <rect key={x + "-" + y} {...P} x={x} y={y} width="7" height="7" rx="1.5" />))}</svg>;
+    case "calendar":
+      return <svg {...s}><rect {...P} x="3.5" y="5" width="17" height="16" rx="3" /><path {...P} d="M8 3v4m8-4v4M4 10h16" /></svg>;
+    case "lock":
+      return <svg {...s}><rect {...P} x="4.5" y="10" width="15" height="11" rx="2.5" /><path {...P} d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10M12 15v1.5" /></svg>;
+    case "shield":
+      return <svg {...s}><path {...P} d="M12 2.5 20 6v5q0 6.5-8 10.5Q4 17.5 4 11V6zM9 12l2 2 4-4" /></svg>;
+    case "eye-off":
+      return <svg {...s}><path {...P} d="M3 3l18 18M9 6a10 10 0 0 1 3-.5c6 0 10 6.5 10 6.5a20 20 0 0 1-3 3.5M6 7.5A17 17 0 0 0 2 12s4 6.5 10 6.5a10 10 0 0 0 4.5-1M9 9a4 4 0 0 0 6 6" /></svg>;
     case "home":
       return <svg {...s}><path {...P} d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>;
     case "search":
@@ -66,12 +78,13 @@ export function RankBadge({ rank, large = false }: { rank: Rank | null | undefin
   );
 }
 
+// 推移の線は濃い背景の上でも追えるよう、C・D をバッジより明るくする。
 export const RANK_COLOR: Record<string, string> = {
-  S: "#ffab8c",
-  A: "#ff8968",
-  B: "#e77052",
-  C: "#bd5d45",
-  D: "#934c3a",
+  S: "#ffda91",
+  A: "#ffb971",
+  B: "#f19158",
+  C: "#dd774e",
+  D: "#bd5e41",
 };
 
 export function rankOf(score: number | null | undefined): Rank | null {
@@ -230,10 +243,10 @@ export function Card({
     <section className={`card ${className}`} data-guide={guide}>
       {(title || link || aside) && (
         <div className="card-head">
-          <div className="card-title">
+          <h2 className="card-title">
             {icon && <Icon name={icon} size={20} />}
             {title}
-          </div>
+          </h2>
           {link && (
             <button className="card-link" onClick={onLink}>
               {link}
@@ -286,32 +299,35 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 /* ---------- シート ---------- */
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (!open || !el) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // モーダルを開いている間は背面にフォーカスを移さない。古い Safari でも内容は表示する。
+    if (el.showModal) el.showModal();
+    else el.setAttribute("open", "");
     return () => {
-      window.removeEventListener("keydown", onKey);
+      el.close?.();
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
-    <>
-      <div className="sheet-backdrop" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true">
+    <dialog ref={dialog} className="sheet-backdrop" aria-label={typeof title === "string" ? title : undefined}
+      onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="sheet">
         <div className="sheet-grip" />
         <div className="flex items-center justify-between mb-2">
           <div className="text-[16px] font-bold">{title}</div>
-          <button className="btn-ghost !h-9 !px-3 text-sm" onClick={onClose}>
+          <button className="btn-ghost text-sm" onClick={onClose}>
             閉じる
           </button>
         </div>
         {children}
       </div>
-    </>
+    </dialog>
   );
 }
 

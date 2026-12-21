@@ -4,7 +4,7 @@ import type { Series } from "../types";
  * 小さな推移線（ホームの地合いカード用）。最新の点だけ強調する。
  * refLine を渡すと、その値に点線を引く（騰落レシオの 100% など）。縦の範囲はその値も入るように広げる。
  */
-export default function Spark({ series, width = 120, height = 34, color = "#4fc8ee", domain, refLine }: { series: Series; width?: number; height?: number; color?: string; domain?: [number, number]; refLine?: number }) {
+export default function Spark({ series, width = 120, height = 34, color = "#53e7ca", domain, refLine }: { series: Series; width?: number; height?: number; color?: string; domain?: [number, number]; refLine?: number }) {
   const vals = series.values.filter((v): v is number => v != null);
   if (vals.length < 2) return null;
   const lo = domain ? domain[0] : Math.min(...vals, ...(refLine != null ? [refLine] : []));
@@ -20,7 +20,7 @@ export default function Spark({ series, width = 120, height = 34, color = "#4fc8
         <line x1={0} x2={width} y1={y(refLine)} y2={y(refLine)} stroke="var(--text-3)" strokeWidth={1} strokeDasharray="3 3" />
       )}
       <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" opacity={0.85} />
-      <circle cx={last[0]} cy={last[1]} r={3} fill={color} stroke="#0f2530" strokeWidth={1.5} />
+      <circle cx={last[0]} cy={last[1]} r={3} fill={color} stroke="#121d2e" strokeWidth={1.5} />
     </svg>
   );
 }

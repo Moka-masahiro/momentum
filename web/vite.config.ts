@@ -10,5 +10,9 @@ export default defineConfig({
   build: {
     // 構文は古めのブラウザでも動く形に変換する（実行時の機能は data.ts で確認する）
     target: ["es2018", "chrome80", "safari14"],
+    // 画面を更新してもチャートライブラリは端末のキャッシュから再利用できるようにする
+    rollupOptions: {
+      output: { manualChunks: { charts: ["lightweight-charts"] } },
+    },
   },
 });

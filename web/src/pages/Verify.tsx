@@ -66,7 +66,7 @@ export default function Verify() {
     <div>
       <div className="top-bar">
         <button className="icon-btn" onClick={back} aria-label="戻る"><Icon name="back" /></button>
-        <h1>検証 — この数字は当たるのか</h1>
+        <h1>指標とシグナルの検証</h1>
         <span />
       </div>
       {loading && !data && <Loading slow />}
@@ -134,21 +134,23 @@ export default function Verify() {
           </Card>
 
           <Card title="ランク別の実績" guide="verify-ranks" sub="モメンタム度のランクごとの、その後の市場比（日ごとの平均をさらに平均）">
-            <table className="tbl">
-              <thead><tr><th>ランク</th><th>比率</th><th>5日</th><th>20日</th><th>60日</th><th>勝率20日</th></tr></thead>
-              <tbody>
-                {data.ranks.map((r) => (
-                  <tr key={r.rank}>
-                    <td><RankBadge rank={r.rank} /></td>
-                    <td className="t-2">{num(r.share, 0)}%</td>
-                    <td><Delta v={r.horizons["5"]?.excess_mean} digits={2} /></td>
-                    <td><Delta v={r.horizons["20"]?.excess_mean} digits={2} /></td>
-                    <td><Delta v={r.horizons["60"]?.excess_mean} digits={2} /></td>
-                    <td>{num(r.horizons["20"]?.win_rate, 0)}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table className="tbl">
+                <thead><tr><th>ランク</th><th>比率</th><th>5日</th><th>20日</th><th>60日</th><th>勝率<span className="period">20日</span></th></tr></thead>
+                <tbody>
+                  {data.ranks.map((r) => (
+                    <tr key={r.rank}>
+                      <td><RankBadge rank={r.rank} /></td>
+                      <td className="t-2">{num(r.share, 0)}%</td>
+                      <td><Delta v={r.horizons["5"]?.excess_mean} digits={2} /></td>
+                      <td><Delta v={r.horizons["20"]?.excess_mean} digits={2} /></td>
+                      <td><Delta v={r.horizons["60"]?.excess_mean} digits={2} /></td>
+                      <td>{num(r.horizons["20"]?.win_rate, 0)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="mt-3 text-[13px] font-bold">20日後の市場比（前半 → 後半）</div>
             <table className="tbl mt-1">
               <thead><tr><th>ランク</th><th>前半</th><th>後半</th></tr></thead>
@@ -184,26 +186,28 @@ export default function Verify() {
           </Card>
 
           <Card title="シグナルの実績" guide="verify-signals" sub="流動性のある銘柄で発動した分。市場比は同じ期間の全銘柄平均との差">
-            <table className="tbl">
-              <thead><tr><th>シグナル</th><th>件数</th><th>5日</th><th>20日</th><th>勝率20日</th><th>t20日</th></tr></thead>
-              <tbody>
-                {data.signal_defs.map((s) => {
-                  const st = data.signal_stats[s.key];
-                  const h5 = st?.horizons["5"];
-                  const h20 = st?.horizons["20"];
-                  return (
-                    <tr key={s.key}>
-                      <td className={s.tone === "warn" ? "t-warn" : ""}>{s.label}</td>
-                      <td>{num(st?.events)}</td>
-                      <td><Delta v={h5?.excess_mean} digits={2} /></td>
-                      <td><Delta v={h20?.excess_mean} digits={2} /></td>
-                      <td>{num(h20?.win_rate, 0)}%</td>
-                      <td className="t-2">{num(h20?.t, 2)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table className="tbl">
+                <thead><tr><th>シグナル</th><th>件数</th><th>5日</th><th>20日</th><th>勝率<span className="period">20日</span></th><th>t<span className="period">20日</span></th></tr></thead>
+                <tbody>
+                  {data.signal_defs.map((s) => {
+                    const st = data.signal_stats[s.key];
+                    const h5 = st?.horizons["5"];
+                    const h20 = st?.horizons["20"];
+                    return (
+                      <tr key={s.key}>
+                        <td className={s.tone === "warn" ? "t-warn" : ""}>{s.label}</td>
+                        <td>{num(st?.events)}</td>
+                        <td><Delta v={h5?.excess_mean} digits={2} /></td>
+                        <td><Delta v={h20?.excess_mean} digits={2} /></td>
+                        <td>{num(h20?.win_rate, 0)}%</td>
+                        <td className="t-2">{num(h20?.t, 2)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
 
           <Card title="株価の段差の補正" sub="値幅制限を超える段差を、株式分割（または取得の不具合）とみなして過去側を補正した記録">

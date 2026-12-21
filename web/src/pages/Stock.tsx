@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, invalidate, paths, useData } from "../data";
 import { setWatched } from "../watch";
+import PriceTrend from "../components/PriceTrend";
 import Radar from "../components/Radar";
 import StockChart from "../components/StockChart";
 import LineChart, { type LineDef } from "../components/LineChart";
@@ -83,7 +84,7 @@ export default function Stock({ code }: { code: string }) {
 function Summary({ d }: { d: StockDetail }) {
   const m = d.metrics;
   return (
-    <Card guide="summary">
+    <Card guide="summary" className="stock-summary">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[20px] font-extrabold leading-tight">{d.name}</div>
@@ -93,12 +94,13 @@ function Summary({ d }: { d: StockDetail }) {
           <span className="chip chip-up shrink-0"><Icon name="bolt" size={12} />本日シグナル</span>
         )}
       </div>
-      <div className="flex items-end gap-3 mt-3">
-        <span className="text-[28px] font-bold leading-none">{yen(d.close)}</span>
-        <span className="text-[15px] font-semibold"><Delta v={d.chg1} digits={2} /></span>
+      <div className="quote-price num">
+        <strong>{yen(d.close)}</strong>
+        <span className="quote-change"><span>前日比</span><Delta v={d.chg1} digits={2} /></span>
         <SessionBadge session={d.session} />
       </div>
-      <div className="flex gap-4 mt-1.5 text-[12.5px] t-2">
+      <PriceTrend series={{ dates: d.chart.dates, values: d.chart.close }} label="株価" digits={2} />
+      <div className="return-row">
         <span>5日 <Delta v={d.chg5} /></span>
         <span>1か月 <Delta v={d.chg20} /></span>
         <span>3か月 <Delta v={d.chg60} /></span>
@@ -108,13 +110,13 @@ function Summary({ d }: { d: StockDetail }) {
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[12px] t-2">モメンタム度</div>
-            <div className="flex items-center gap-2 mt-0.5">
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
               <span className="text-[30px] font-extrabold leading-none">{num(m.score)}</span>
               <RankBadge rank={m.rank} large />
               <span className="text-[13px] t-2">{m.rank ? RANK_TEXT[m.rank] : ""}</span>
             </div>
           </div>
-          <div className="text-right text-[12px] t-2 leading-6">
+          <div className="text-right text-[13px] t-2 leading-6 shrink-0">
             <div>前日 <Delta v={m.score_d1} suffix="" /></div>
             <div>5日 <Delta v={m.score_d5} suffix="" /></div>
             <div>1か月 <Delta v={m.score_d20} suffix="" /></div>
@@ -390,7 +392,7 @@ function MarginHistCard({ h }: { h: StockMarginHist }) {
   const ratio = std ? stdRatio : ratioOf(h.buy, h.sell);
   const n = h.dates.length;
   const lines = useMemo<LineDef[]>(() => [
-    { key: "ratio", label: std ? "制度信用倍率" : "信用倍率", color: "#4fc8ee", series: { dates: h.dates, values: ratio }, pane: 0, format: ratioText },
+    { key: "ratio", label: std ? "制度信用倍率" : "信用倍率", color: "#53e7ca", series: { dates: h.dates, values: ratio }, pane: 0, format: ratioText },
     { key: "buy", label: "買い残", color: "#f08a5d", series: { dates: h.dates, values: buy }, pane: 1, format: shares, width: 1 },
     { key: "sell", label: "売り残", color: "#8fa8ff", series: { dates: h.dates, values: sell }, pane: 1, format: shares, width: 1 },
   ], [h]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -681,7 +683,7 @@ function ReportCard({ d }: { d: StockDetail }) {
         <div className="tile">
           <div className="note !text-[11px]">{b.position_window >= 240 ? "52週" : `${b.position_window}日`}レンジ内の位置</div>
           <div className="text-[17px] font-bold">{num(b.position)}%</div>
-          <div className="h-1.5 rounded bg-[#1a3440] mt-1.5 overflow-hidden">
+          <div className="h-1.5 rounded bg-[#293b51] mt-1.5 overflow-hidden">
             <div className="h-full rounded" style={{ width: `${Math.max(2, Math.min(100, b.position ?? 0))}%`, background: "var(--accent)" }} />
           </div>
           <div className="flex justify-between note !text-[10px] mt-0.5"><span>{yen(b.low)}</span><span>{yen(b.high)}</span></div>

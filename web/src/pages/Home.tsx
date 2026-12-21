@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { api, paths, useData } from "../data";
-import { Card, Delta, DiscChip, ErrorBox, Icon, Loading, RankBadge, RowMarks, Disclaimer, SessionBadge, SessionNote, THEME_WINDOW, ThemeBadges, ThemeChip, WHY_LABEL, WhyNote } from "../components/ui";
+import { Card, Delta, DiscChip, ErrorBox, Icon, Loading, RankBadge, Disclaimer, SessionBadge, SessionNote, THEME_WINDOW, ThemeBadges, ThemeChip, WHY_LABEL, WhyNote } from "../components/ui";
+import { Brand } from "../components/Navigation";
+import PriceTrend from "../components/PriceTrend";
+import { RankingRows, WatchRows } from "../components/StockRows";
 import Spark from "../components/Spark";
 import { PerCard, ShortSellingCard, TemperatureCard, VixCard } from "../components/Gauges";
 import { FLAG_MARKS } from "../lists";
-import { mdDate, mdTime, num, pct, slashDate, yen } from "../format";
+import { mdDate, mdTime, num, pct, slashDate } from "../format";
 import { flag, go, setFlag } from "../router";
 import type { Home as HomeData, StockRow, Why } from "../types";
 
@@ -12,81 +15,63 @@ export default function Home({ onGuide }: { onGuide: () => void }) {
   const { data, error, loading, reload } = useData<HomeData>(paths.home, api.home);
   const [welcome, setWelcome] = useState(() => !flag("m_welcome_done"));
 
+  const closeWelcome = () => {
+    setFlag("m_welcome_done");
+    setWelcome(false);
+  };
+
   return (
     <div>
-      <header className="flex items-center justify-between py-2 mb-2">
-        <div className="flex items-center gap-2.5">
-          <Logo />
-          <div>
-            <div className="text-[21px] font-extrabold leading-tight tracking-wide">モメンタム</div>
-            <div className="note !text-[11px]">自分用・日本株</div>
-          </div>
+      <header className="home-header">
+        <h1><Brand /><span className="dashboard-title">マーケット概況</span></h1>
+        <div className="home-date num">
+          <Icon name="calendar" size={16} />
+          <time dateTime={data?.as_of} aria-label={data && `データ日付 ${slashDate(data.as_of)}`}>{data ? slashDate(data.as_of) : "—"}</time>
         </div>
-        <div className="text-right">
-          <div className="note !text-[11px]">データ日付</div>
-          <div className="flex items-center justify-end gap-1.5">
-            <SessionBadge session={data?.session} />
-            <span className="text-[17px] font-bold num">{data ? slashDate(data.as_of) : "—"}</span>
-          </div>
-        </div>
+        <button className="icon-btn" onClick={() => go("settings")} aria-label="設定・情報"><Icon name="gear" /></button>
       </header>
       <SessionNote session={data?.session} className="mb-2 px-1" />
       {data && <StaleNotice data={data} />}
-
       {welcome && (
-        <div className="card mb-3" style={{ borderColor: "rgba(232,199,111,0.5)" }}>
-          <div className="flex items-start gap-3">
-            <span className="t-gold mt-0.5"><Icon name="guide" size={22} /></span>
-            <div className="flex-1">
-              <div className="font-bold">はじめに</div>
-              <p className="prose !text-[13px] mt-1">
-                全銘柄の日足から、いまの勢い（モメンタム）と需給を機械的に計算して並べるアプリです。
-                画面の見方は右下のガイドからいつでも確認できます。
-              </p>
-              <div className="flex gap-2 mt-3">
-                <button className="btn-primary" onClick={() => { setFlag("m_welcome_done"); setWelcome(false); onGuide(); }}>
-                  使い方ガイドを見る
-                </button>
-                <button className="btn-ghost" onClick={() => { setFlag("m_welcome_done"); setWelcome(false); }}>
-                  閉じる
-                </button>
-              </div>
-            </div>
-          </div>
+        <div className="welcome">
+          <button onClick={() => { closeWelcome(); onGuide(); }}>
+            <Icon name="guide" />使い方ガイドを見る<Icon name="chev" size={15} />
+          </button>
+          <button onClick={closeWelcome} aria-label="案内を閉じる"><Icon name="close" size={17} /></button>
         </div>
       )}
-
       {loading && !data && <Loading label="全銘柄の指標を読み込み中…" slow />}
       {error && !data && <ErrorBox message={error} onRetry={reload} />}
       {data && (
-        <div className={loading ? "fade-stale" : ""}>
-          {/* 登録があれば、自分の銘柄を最初に見せる（無いうちは下に案内だけ出す） */}
-          {data.watchlist.length > 0 && <WatchCard rows={data.watchlist} />}
-          <MarketCard data={data} />
-          <TemperatureCard t={data.temperature} session={data.session} />
-          <PerCard data={data} />
-          <ShortSellingCard s={data.short_selling} />
-          <VixCard v={data.vix} />
-          <ThemesCard themes={data.themes} />
-          <MoversCard data={data} />
-          <UpcomingCard data={data} />
-          <RankingCard rows={data.ranking} universe={data.universe} />
-          <SignalCard data={data} />
-          <MarginCard m={data.margin} />
-          <ListsCard data={data} />
-          {data.watchlist.length === 0 && <WatchCard rows={data.watchlist} />}
-          <Card icon="flask" title="この数字は当たる？" link="検証を見る" onLink={() => go("verify")} guide="verify-home">
-            <p className="prose !text-[13px]">
-              モメンタム度やシグナルが、その後に市場平均を上回ったかを毎日検証しています。
-              <VerifyLine v={data.verify_summary} />
-            </p>
-          </Card>
-          <button className="card w-full flex items-center justify-between !py-3 text-left" onClick={() => go("settings")}>
-            <span className="flex items-center gap-2 t-2 font-semibold"><Icon name="gear" size={18} />設定・データの状態</span>
-            <Icon name="chev" size={18} />
-          </button>
+        <>
+          <div className={`home-grid ${loading ? "fade-stale" : ""}`}>
+            <div className="home-column">
+              <MarketCard data={data} />
+              <TemperatureCard t={data.temperature} session={data.session} />
+              <PerCard data={data} />
+              <ShortSellingCard s={data.short_selling} />
+              <VixCard v={data.vix} />
+              <MarginCard m={data.margin} />
+              <ListsCard data={data} />
+            </div>
+            <div className="home-column">
+              {data.watchlist.length > 0 && <WatchCard rows={data.watchlist} />}
+              <RankingCard rows={data.ranking} universe={data.universe} />
+              <MoversCard data={data} />
+              <ThemesCard themes={data.themes} />
+              <UpcomingCard data={data} />
+              <SignalCard data={data} />
+              {data.watchlist.length === 0 && <WatchCard rows={data.watchlist} />}
+              <Card icon="flask" title="この数字は当たる？" link="検証を見る" onLink={() => go("verify")} guide="verify-home">
+                <p className="prose !text-[13px]">
+                  モメンタム度やシグナルが、その後に市場平均を上回ったかを毎日検証しています。
+                  <VerifyLine v={data.verify_summary} />
+                </p>
+              </Card>
+            </div>
+          </div>
           <Disclaimer />
-        </div>
+        </>
       )}
     </div>
   );
@@ -119,65 +104,55 @@ function VerifyLine({ v }: { v: HomeData["verify_summary"] | undefined }) {
   );
 }
 
-function Logo() {
-  return (
-    <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1f6fb8" />
-          <stop offset="1" stopColor="#123a66" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lg)" stroke="rgba(120,200,230,0.5)" />
-      <path d="M13 45l13-13 8 7 16-19" stroke="#8ef0c8" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M41 19h10v10" stroke="#8ef0c8" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Stat({ label, sub, score, rank }: { label: string; sub?: string; score: number | null | undefined; rank: StockRow["rank"] }) {
-  return (
-    <div className="text-center">
-      <div className="text-[13px] font-semibold t-1">{label}</div>
-      <div className="note !text-[10px] -mt-0.5 mb-1">{sub ?? " "}</div>
-      <div className="inline-flex items-center gap-1.5">
-        <span className="text-[22px] font-bold">{num(score)}</span>
-        <RankBadge rank={rank} />
-      </div>
-    </div>
-  );
-}
-
 function MarketCard({ data }: { data: HomeData }) {
-  const m = data.market;
-  const seg = (name: string) => m.segments.find((s) => s.name === name);
-  const prime = seg("プライム");
-  const growth = seg("グロース");
+  const { nikkei, segments, breadth, breadth_spark } = data.market;
+  // 推移は既存の地合いデータから。通信できない場合も、ホームの集計値はそのまま表示する。
+  const { data: history } = useData(paths.market, api.market);
+  const prices = history?.as_of === data.as_of && history.nikkei?.date === nikkei?.date && history.nikkei?.close === nikkei?.close
+    ? history.nikkei?.close_series : undefined;
+  const stats = [
+    { label: "日経平均", score: nikkei?.score, rank: nikkei?.rank },
+    ...["プライム", "グロース"].map(label => {
+      const s = segments.find(segment => segment.name === label);
+      return { label, score: s?.median, rank: s?.rank };
+    }),
+  ];
   return (
-    <Card icon="bars" title="地合い" link="詳細を見る" onLink={() => go("market")} guide="market">
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="日経平均" sub="指数そのもの" score={m.nikkei?.score} rank={m.nikkei?.rank ?? null} />
-        <Stat label="プライム" sub="全銘柄の中央値" score={prime?.median} rank={prime?.rank ?? null} />
-        <Stat label="グロース" sub="全銘柄の中央値" score={growth?.median} rank={growth?.rank ?? null} />
+    <Card className="market-summary" guide="market">
+      <div className="quote-title">
+        <h2><span className="jp-flag" aria-hidden="true" />日経平均</h2>
+        <SessionBadge session={data.session} />
+        {(!data.session || data.session === "close") && <span className="session-close">大引け</span>}
+        <button className="card-link" onClick={() => go("market")}>地合いを見る<Icon name="chev" size={16} /></button>
       </div>
-      <div className="tile mt-3 flex items-center justify-between gap-3">
+      <div className="quote-price num">
+        <strong>{num(nikkei?.close, 2)}</strong>
+        <span className="quote-change"><span>前日比</span><Delta v={nikkei?.change_pct} digits={2} /></span>
+      </div>
+      {nikkei && nikkei.date !== data.as_of && <p className="note t-warn">日経平均は {slashDate(nikkei.date)} 時点</p>}
+      {prices && <PriceTrend series={prices} label="日経平均" />}
+      <div className="market-stats">
+        <h3>モメンタム度</h3>
+        <span className="note">市場別は中央値</span>
+        <dl>
+          {stats.map(({ label, score, rank }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className="num">{num(score)}<RankBadge rank={rank} /></dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="breadth">
         <div>
-          <div className="text-[12px] t-2">ランクB以上の銘柄</div>
-          <div className="text-[20px] font-bold">{num(m.breadth.b_plus, 1)}<span className="text-[13px] t-2 ml-0.5">%</span></div>
-          <div className="note !text-[11px]">
-            {m.breadth.b_plus_percentile != null ? `記録のある日の ${num(m.breadth.b_plus_percentile)}% より広い` : ""}
-          </div>
+          <div>ランクB以上 <b className="num">{num(breadth.b_plus, 1)}%</b></div>
+          {breadth.b_plus_percentile != null && <p className="note">記録のある日の {num(breadth.b_plus_percentile)}% より高い</p>}
         </div>
-        <div className="text-right">
-          <Spark series={m.breadth_spark} domain={[0, 100]} />
-          <div className="note !text-[10px]">直近60日</div>
+        <div>
+          <Spark series={breadth_spark} domain={[0, 100]} height={29} width={100} />
+          <p className="note text-right">直近60日</p>
         </div>
       </div>
-      {m.nikkei && (
-        <div className="note mt-2">
-          日経平均 {num(m.nikkei.close)} <Delta v={m.nikkei.change_pct} digits={2} />（{slashDate(m.nikkei.date)}）
-        </div>
-      )}
     </Card>
   );
 }
@@ -325,24 +300,9 @@ function UpcomingCard({ data }: { data: HomeData }) {
 
 function RankingCard({ rows, universe }: { rows: StockRow[]; universe: number }) {
   return (
-    <Card icon="trend" title="モメンタム度ランキング" link="TOP 50 を見る" onLink={() => go("ranking")} guide="ranking"
+    <Card icon="podium" title="モメンタム度ランキング" link="TOP 50" onLink={() => go("ranking")} guide="ranking"
       sub={`売買代金20日平均5,000万円以上の ${num(universe)} 銘柄から`}>
-      <div className="list-head"><span>順位</span><span>銘柄名</span><span className="text-right">モメンタム度</span><span className="text-center">ランク</span></div>
-      {rows.map((r) => (
-        <button key={r.code} className="list-row" onClick={() => go(`stock/${r.code}`)}>
-          <span className="list-pos">#{r.position}</span>
-          <span className="list-name">
-            <b>{r.name}</b>
-            <small className="list-sub">
-              <span>{r.code} · 1か月 <span className={r.chg20 != null && r.chg20 >= 0 ? "t-up" : "t-down"}>{pct(r.chg20)}</span></span>
-              <ThemeChip row={r} />
-              <WhyNote row={r} text={false} />
-            </small>
-          </span>
-          <span className="list-val">{num(r.score)}</span>
-          <span className="text-center"><RankBadge rank={r.rank} /></span>
-        </button>
-      ))}
+      <RankingRows rows={rows} />
     </Card>
   );
 }
@@ -450,20 +410,17 @@ function ListsCard({ data }: { data: HomeData }) {
 }
 
 function WatchCard({ rows }: { rows: StockRow[] }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Card icon="star" title="ウォッチリスト" link={`登録 ${rows.length} 件`} onLink={() => go("watchlist")} guide="watch">
-      {rows.length === 0 && <p className="note">銘柄詳細の ☆ で追加できます（この端末の中に保存されます）。</p>}
-      {rows.map((r) =>
-        r.missing ? (
-          <div key={r.code} className="list-row"><span className="t-3 text-[12px]">{r.code}</span><span className="t-3 text-[12px]">日足なし</span><span /><span /></div>
-        ) : (
-          <button key={r.code} className="list-row" style={{ gridTemplateColumns: "1fr auto auto 40px" }} onClick={() => go(`stock/${r.code}`)}>
-            <span className="list-name"><b>{r.name}</b><small className="list-sub wrap"><span>{r.code}</span><RowMarks row={r} /></small></span>
-            <span className="text-right text-[13px] num">{yen(r.close)}</span>
-            <span className="text-right text-[12px] w-[52px]"><Delta v={r.chg1} /></span>
-            <span className="text-center"><RankBadge rank={r.rank} /></span>
-          </button>
-        ),
+    <Card icon="star" title="ウォッチリスト" link={`登録 ${rows.length} 件`} onLink={() => go("watchlist")} guide="watch"
+      className={rows.length ? "has-watch" : ""}>
+      {rows.length === 0
+        ? <p className="note">銘柄詳細の ☆ で追加できます。登録はこの端末に保存されます。</p>
+        : <WatchRows rows={expanded ? rows : rows.slice(0, 3)} compact />}
+      {rows.length > 3 && (
+        <button className="expand-watch" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "折りたたむ" : `残り${rows.length - 3}件を表示`}<Icon name="chev" size={15} />
+        </button>
       )}
     </Card>
   );

@@ -28,12 +28,12 @@ export const TOURS: Tour[] = [
     title: "今日見る銘柄を探す",
     desc: "検索とランキングから詳細画面へ。上から順に何を見るか",
     steps: [
-      { route: "", target: "search", title: "下の検索から探せます",
+      { route: "", target: "search", title: "銘柄を検索する",
         body: "「銘柄検索」を押すと、会社名の一部や銘柄コード（例: 7203、トヨタ）で探せます。" },
       { route: "", target: "ranking", title: "ランキング上位の銘柄で説明します",
         body: "このガイドでは、いまモメンタム度が1位の銘柄を例に、詳細画面を上から順に見ていきます。", action: "実データで見る" },
       { route: "@top", target: "summary", title: "まず銘柄名と全体感",
-        body: "株価と5日・1か月・3か月の騰落率、モメンタム度とランク、流動性のある約1,900銘柄の中での順位です。" },
+        body: "グラフを指でなぞると、その日の株価を確認できます。下には期間ごとの騰落率、モメンタム度とランク、流動性のある銘柄の中での順位が並びます。" },
       { target: "metrics", title: "今日見る理由を数字で確認",
         body: "勢い（モメンタム度・POWER）、上げ方の質（SR）、需給（買い集め）、荒れ具合（安定度）、過熱感（RSI）。カードをタップすると意味と読み方が開きます。" },
       { target: "radar", title: "5角形で強さの偏りを見る",
@@ -179,10 +179,14 @@ export function GuideRunner({ tour, onClose }: { tour: Tour; onClose: () => void
       }
       if (cancelled || !el) return;
       await sleep(80);
+      if (cancelled) return;
       el.classList.add("guide-focus");
-      if (el.closest(".bottom-bar")) return; // 画面下に固定された検索ボタンなどはスクロール不要
+      if (el.closest(".app-nav")) {
+        el.scrollIntoView({ block: "nearest" });
+        return;
+      }
       const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 76);
-      window.scrollTo({ top, behavior: "smooth" });
+      window.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       // 描画が止まっている（省電力・背面のタブ等）とスムーズスクロールが進まないことがあるので、
       // 届いていなければ最後は瞬時に合わせる
       await sleep(650);

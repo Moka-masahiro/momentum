@@ -13,19 +13,19 @@ export default function SearchSheet({ open, onClose }: { open: boolean; onClose:
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) setTimeout(() => input.current?.focus(), 60);
+    if (!open) return;
+    const timer = setTimeout(() => input.current?.focus(), 60);
+    return () => clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
     const query = q.trim();
-    if (!query) {
-      setItems([]);
-      return;
-    }
+    setErr(null);
+    setBusy(!!query);
+    setItems([]);
+    if (!query) return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      setBusy(true);
-      setErr(null);
       try {
         const r = await api.search(query);
         if (!cancelled) setItems(r.items);
@@ -49,20 +49,21 @@ export default function SearchSheet({ open, onClose }: { open: boolean; onClose:
 
   return (
     <Sheet open={open} onClose={onClose} title="銘柄検索">
-      <div className="flex items-center gap-2 tile !py-2">
+      <div className="flex items-center gap-2 tile !py-0 focus-within:!border-[var(--accent)]">
         <span className="t-3"><Icon name="search" size={18} /></span>
         <input
           ref={input}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="会社名の一部 または 銘柄コード"
-          className="flex-1 bg-transparent outline-none text-[16px] t-1 placeholder:text-[#7b98a6]"
+          placeholder="会社名・銘柄コード"
+          aria-label="会社名・銘柄コード"
+          className="flex-1 min-w-0 h-12 bg-transparent !outline-none text-[16px] t-1"
           inputMode="search"
           enterKeyHint="search"
           autoComplete="off"
         />
         {q && (
-          <button className="t-3" onClick={() => setQ("")} aria-label="消す"><Icon name="close" size={16} /></button>
+          <button className="t-2 grid place-items-center w-11 h-11 -mr-2" onClick={() => { setQ(""); input.current?.focus(); }} aria-label="消す"><Icon name="close" size={18} /></button>
         )}
       </div>
       {busy && <div className="loading-bar mt-2" />}

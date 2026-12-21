@@ -111,7 +111,7 @@ export default function Settings({ onStartTour }: { onStartTour: (t: Tour) => vo
 
       <Card title="使い方ガイド">
         <GuideMenu onStart={onStartTour} />
-        <button className="card-link mt-2" onClick={() => setFlag("m_welcome_done", false)}>ホームの「はじめに」をもう一度表示する</button>
+        <button className="card-link mt-2" onClick={() => setFlag("m_welcome_done", false)}>ホームにガイドの案内をもう一度表示する</button>
       </Card>
 
       <Card title="スマホのホーム画面に置く">

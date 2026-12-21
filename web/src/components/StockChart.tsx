@@ -23,15 +23,15 @@ const NO_LEVELS: Level[] = [];
 const BARS: Record<Period, number> = { "3M": 63, "6M": 126, "1Y": 250 };
 
 const C = {
-  text: "#7b98a6",
-  grid: "#1a3440",
-  axis: "#2a4a58",
+  text: "#9db1c9",
+  grid: "#293b51",
+  axis: "#40536b",
   up: "#e5534b",
   down: "#4a8fe8",
   ma25: "#d8d3c4",
   ma75: "#8aa4b0",
-  level: "#a9c3cf",
-  signalUp: "#4fc8ee",
+  level: "#c1cede",
+  signalUp: "#53e7ca",
   signalWarn: "#f0b44c",
   threshold: "rgba(169, 195, 207, 0.32)",
 };

@@ -105,7 +105,7 @@ function BandPill({ p }: { p: TempPosition }) {
   return (
     <div className="mt-1.5">
       <span className="inline-block text-[11.5px] font-semibold rounded-md px-2 py-0.5"
-        style={{ background: BAND_BG[p.band], color: "var(--text-1)" }}>
+        style={{ background: BAND_BG[p.band], color: p.band === "bottom5" || p.band === "top5" ? "var(--bg)" : "var(--text-1)" }}>
         {BAND_LABEL[p.band]}
       </span>
     </div>
@@ -130,23 +130,26 @@ function TempPositionBlock({ p, f, conv, year }: { p: TempPosition; f: (v: numbe
         <span style={{ width: "15%" }}>{f(p.q80)}</span>
         <span style={{ width: "5%" }} />
       </div>
-      <p className="text-[12.5px] leading-relaxed t-1 mt-1.5">{positionSentence(p, f)}</p>
-      <p className="note !text-[11px] mt-1">
-        めったにない高さ（上位5%）は {f(p.q95)} 以上、めったにない低さ（下位5%）は {f(p.q05)} 以下。{conv}
-        {isShortSpan(p.days) && `記録が約${Math.max(1, Math.round(p.days / 245))}年分だけなので、ここでの「ふつう」はこの期間の相場での話です。`}
-      </p>
-      {p.top5_recent && p.bottom5_recent && (
-        <>
-          <Extremes title={`直近の「めったにない高さ」（${f(p.q95)} 以上）`} color={BAND_BG.top5} peakLabel="最も高い日"
-            items={p.top5_recent} f={f} year={year} />
-          <Extremes title={`直近の「めったにない低さ」（${f(p.q05)} 以下）`} color={BAND_BG.bottom5} peakLabel="最も低い日"
-            items={p.bottom5_recent} f={f} year={year} />
-          <p className="note !text-[11px] mt-1">
-            5営業日以内の切れ目はつなげて1回と数えています。日数は、その間に境目を超えていた日の数。
-            {spanText0(p)}、めったにない高さは {num(p.top5_count ?? 0)} 回、低さは {num(p.bottom5_count ?? 0)} 回ありました。
-          </p>
-        </>
-      )}
+      <details className="temp-details">
+        <summary>過去の水準と詳しい見方</summary>
+        <p className="text-[12.5px] leading-relaxed t-1 mt-1.5">{positionSentence(p, f)}</p>
+        <p className="note !text-[11px] mt-1">
+          めったにない高さ（上位5%）は {f(p.q95)} 以上、めったにない低さ（下位5%）は {f(p.q05)} 以下。{conv}
+          {isShortSpan(p.days) && `記録が約${Math.max(1, Math.round(p.days / 245))}年分だけなので、ここでの「ふつう」はこの期間の相場での話です。`}
+        </p>
+        {p.top5_recent && p.bottom5_recent && (
+          <>
+            <Extremes title={`直近の「めったにない高さ」（${f(p.q95)} 以上）`} color={BAND_BG.top5} peakLabel="最も高い日"
+              items={p.top5_recent} f={f} year={year} />
+            <Extremes title={`直近の「めったにない低さ」（${f(p.q05)} 以下）`} color={BAND_BG.bottom5} peakLabel="最も低い日"
+              items={p.bottom5_recent} f={f} year={year} />
+            <p className="note !text-[11px] mt-1">
+              5営業日以内の切れ目はつなげて1回と数えています。日数は、その間に境目を超えていた日の数。
+              {spanText0(p)}、めったにない高さは {num(p.top5_count ?? 0)} 回、低さは {num(p.bottom5_count ?? 0)} 回ありました。
+            </p>
+          </>
+        )}
+      </details>
     </div>
   );
 }

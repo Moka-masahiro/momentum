@@ -9,7 +9,7 @@ import type { MarketResponse } from "../types";
 const SCORE_RANGE: Record<number, [number, number]> = { 1: [0, 100] };
 const PCT_RANGE: Record<number, [number, number]> = { 0: [0, 100] };
 const MID_BASELINE: Record<number, number> = { 0: 50 };
-const SEG_COLOR: Record<string, string> = { プライム: "#3987e5", スタンダード: "#d95926", グロース: "#199e70" };
+const SEG_COLOR: Record<string, string> = { プライム: "#70adff", スタンダード: "#ffa06e", グロース: "#4bd3ac" };
 const f0 = (v: number | null) => (v == null ? "—" : v.toLocaleString("ja-JP", { maximumFractionDigits: 0 }));
 const f1 = (v: number | null) => (v == null ? "—" : v.toFixed(1));
 const fPct = (v: number | null) => (v == null ? "—" : `${v.toFixed(1)}%`);
@@ -22,7 +22,7 @@ export default function Market() {
     () =>
       data?.nikkei
         ? [
-            { key: "close", label: "日経平均", color: "#a9c3cf", series: data.nikkei.close_series, pane: 0, format: f0 },
+            { key: "close", label: "日経平均", color: "#c1cede", series: data.nikkei.close_series, pane: 0, format: f0 },
             { key: "score", label: "モメンタム度", color: RANK_COLOR.A, series: data.nikkei.series, pane: 1, rankColored: true, format: f0 },
           ]
         : [],
@@ -32,14 +32,14 @@ export default function Market() {
     () =>
       data
         ? [
-            { key: "b", label: "ランクB以上", color: "#3987e5", series: data.breadth.b_plus_series, format: fPct },
-            { key: "s", label: "ランクS", color: "#d95926", series: data.breadth.s_share_series, format: fPct },
+            { key: "b", label: "ランクB以上", color: "#70adff", series: data.breadth.b_plus_series, format: fPct },
+            { key: "s", label: "ランクS", color: "#ffa06e", series: data.breadth.s_share_series, format: fPct },
           ]
         : [],
     [data],
   );
   const segLines = useMemo<LineDef[]>(
-    () => (data ? data.segments.map((s) => ({ key: s.name, label: s.name, color: SEG_COLOR[s.name] ?? "#a9c3cf", series: s.series, format: f1 })) : []),
+    () => (data ? data.segments.map((s) => ({ key: s.name, label: s.name, color: SEG_COLOR[s.name] ?? "#c1cede", series: s.series, format: f1 })) : []),
     [data],
   );
   const paneHeights = useMemo(() => [170, 90], []);

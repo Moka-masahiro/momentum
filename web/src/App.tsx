@@ -3,7 +3,8 @@ import { invalidate, isUnlocked, onLocked, refreshIfUpdated } from "./data";
 import { GuideMenu, GuideRunner, type Tour } from "./components/Guide";
 import Lock from "./components/Lock";
 import SearchSheet from "./components/SearchSheet";
-import { Icon, Sheet } from "./components/ui";
+import Navigation from "./components/Navigation";
+import { Sheet } from "./components/ui";
 import Disclosures from "./pages/Disclosures";
 import Home from "./pages/Home";
 import Margin from "./pages/Margin";
@@ -144,19 +145,8 @@ function Main() {
 
   return (
     <>
-      <main className="app">{view}</main>
-      <nav className="bottom-bar" aria-label="メニュー">
-        <div className="bottom-inner">
-          <button className="round-btn" onClick={() => go("")} aria-label="ホーム"><Icon name="home" /></button>
-          <button className="search-pill" data-guide="search" onClick={() => setSearch(true)}>
-            <Icon name="search" size={18} />
-            銘柄検索
-          </button>
-          <button className={`round-btn ${tour ? "on" : ""}`} onClick={() => setGuideMenu(true)} aria-label="使い方ガイド">
-            <Icon name="guide" />
-          </button>
-        </div>
-      </nav>
+      <Navigation page={page} onSearch={() => setSearch(true)} onGuide={() => setGuideMenu(true)} />
+      <main className={`app app-content ${!page ? "dashboard" : ""}`}>{view}</main>
       <SearchSheet open={search} onClose={() => setSearch(false)} />
       <Sheet open={guideMenu} onClose={() => setGuideMenu(false)} title="使い方ガイド">
         <p className="note mb-3">画面の該当する場所を枠で示しながら、順番に説明します。</p>
