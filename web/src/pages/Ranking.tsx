@@ -3,7 +3,7 @@ import { api, paths, useData } from "../data";
 import { Card, ErrorBox, Icon, Loading, Seg } from "../components/ui";
 import { RankingRows } from "../components/StockRows";
 import { num } from "../format";
-import { back } from "../router";
+import { back, go } from "../router";
 import type { RankingResponse } from "../types";
 
 const TURNOVER = [
@@ -25,7 +25,7 @@ export default function Ranking() {
       <div className="top-bar">
         <button className="icon-btn" onClick={back} aria-label="戻る"><Icon name="back" /></button>
         <h1>モメンタム度ランキング</h1>
-        <span />
+        <button className="icon-btn" onClick={() => go("screen")} aria-label="スクリーニング"><Icon name="filter" /></button>
       </div>
       <div className="stack">
         <Seg value={segment} onChange={(v) => { setSegment(v); setLimit(50); }}
@@ -38,7 +38,9 @@ export default function Ranking() {
         {error && !data && <ErrorBox message={error} onRetry={reload} />}
         {data && (
           <Card className={loading ? "fade-stale" : ""} sub={`該当 ${num(data.count)}銘柄 · 終値100円以上 · ${data.as_of.replace(/-/g, "/")}`}>
-            <RankingRows rows={data.items} />
+            {!segment && turnover === "50000000" && data.items.some(r => r.prev_position != null) &&
+              <p className="note mb-2">順位の矢印は前営業日からの変化です。</p>}
+            <RankingRows rows={data.items} movement={!segment && turnover === "50000000"} />
             {data.items.length < data.count && limit < 500 && (
               <button className="btn-ghost w-full mt-2 text-[13px]" onClick={() => setLimit(Math.min(500, limit + 50))}>
                 さらに50件

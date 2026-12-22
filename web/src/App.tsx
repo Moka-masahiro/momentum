@@ -7,10 +7,13 @@ import Navigation from "./components/Navigation";
 import { Sheet } from "./components/ui";
 import Disclosures from "./pages/Disclosures";
 import Home from "./pages/Home";
+import Highlights from "./pages/Highlights";
 import Margin from "./pages/Margin";
 import Market from "./pages/Market";
 import Movers from "./pages/Movers";
 import Ranking from "./pages/Ranking";
+import Screener from "./pages/Screener";
+import Sectors from "./pages/Sectors";
 import Settings from "./pages/Settings";
 import Shorts from "./pages/Shorts";
 import Flags from "./pages/Flags";
@@ -20,6 +23,8 @@ import Themes from "./pages/Themes";
 import Verify from "./pages/Verify";
 import Watchlist from "./pages/Watchlist";
 import { go, useRoute } from "./router";
+import { ComparisonProvider } from "./components/Comparison";
+import Compare from "./pages/Compare";
 
 export default function App() {
   const [locked, setLocked] = useState<boolean | null>(null); // null = 確認中
@@ -42,7 +47,7 @@ export default function App() {
   }
   return (
     <Boundary>
-      <Main />
+      <ComparisonProvider><Main /></ComparisonProvider>
     </Boundary>
   );
 }
@@ -99,6 +104,18 @@ function Main() {
   switch (page) {
     case undefined:
       view = <Home onGuide={() => setGuideMenu(true)} />;
+      break;
+    case "focus":
+      view = <Highlights category={arg} />;
+      break;
+    case "screen":
+      view = <Screener sector={arg} />;
+      break;
+    case "sectors":
+      view = <Sectors name={arg} />;
+      break;
+    case "compare":
+      view = <Compare />;
       break;
     case "stock":
       view = arg ? <Stock key={arg} code={arg} /> : <NotFound />;

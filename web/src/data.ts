@@ -310,7 +310,7 @@ function norm(s: string): string {
 
 /* ---------------- 画面ごとの問い合わせ ---------------- */
 
-type HomeDoc = Omit<Home, "watchlist" | "movers" | "upcoming" | "next_update">;
+type HomeDoc = Omit<Home, "stocks" | "watchlist" | "movers" | "upcoming" | "next_update">;
 
 interface SignalsDoc {
   as_of: string;
@@ -388,7 +388,7 @@ export const api = {
   async home(): Promise<Home> {
     const [h, l, meta] = await Promise.all([load<HomeDoc>("home"), latest(), loadMeta()]);
     return {
-      ...h, watchlist: watchRows(l), movers: moverRows(l).filter((r) => r.liquid),
+      ...h, stocks: l.rows, watchlist: watchRows(l), movers: moverRows(l).filter((r) => r.liquid),
       upcoming: l.hasDisc ? upcomingRows(l) : undefined,
       next_update: meta.next ?? null,
     };
@@ -403,7 +403,8 @@ export const api = {
     const l = await latest();
     const hits = l.rows
       .filter((r) => r.base && r.score != null && (r.turnover20 ?? 0) >= minTurnover && (!segment || r.segment === segment))
-      .sort((a, b) => (b.t ?? -1e9) - (a.t ?? -1e9));
+      .sort((a, b) => minTurnover >= 50_000_000 && a.position != null && b.position != null
+        ? a.position - b.position : (b.t ?? -1e9) - (a.t ?? -1e9));
     return { as_of: l.as_of, count: hits.length, items: hits.slice(0, limit) };
   },
 

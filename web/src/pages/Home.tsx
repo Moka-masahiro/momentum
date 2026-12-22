@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TodayCard } from "./Highlights";
 import { api, paths, useData } from "../data";
 import { Card, Delta, DiscChip, ErrorBox, Icon, Loading, RankBadge, Disclaimer, SessionBadge, SessionNote, THEME_WINDOW, ThemeBadges, ThemeChip, WHY_LABEL, WhyNote } from "../components/ui";
 import { Brand } from "../components/Navigation";
@@ -55,6 +56,7 @@ export default function Home({ onGuide }: { onGuide: () => void }) {
               <ListsCard data={data} />
             </div>
             <div className="home-column">
+              <TodayCard data={data} />
               {data.watchlist.length > 0 && <WatchCard rows={data.watchlist} />}
               <RankingCard rows={data.ranking} universe={data.universe} />
               <MoversCard data={data} />

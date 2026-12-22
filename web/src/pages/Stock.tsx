@@ -1,3 +1,4 @@
+import { StockCompare } from "../components/Comparison";
 import { useEffect, useMemo, useState } from "react";
 import { api, invalidate, paths, useData } from "../data";
 import { setWatched } from "../watch";
@@ -133,6 +134,7 @@ function Summary({ d }: { d: StockDetail }) {
         <p className="note mt-2 t-warn">最新日は売買が成立していません。{mdDate(d.last_date)} 時点の値です。</p>
       )}
       <SessionNote session={d.session} className="mt-2" />
+      <StockCompare code={d.code} />
       {!!d.themes?.length && (
         <div className="flex flex-wrap items-center gap-1.5 mt-3" data-guide="stock-themes">
           <span className="note">テーマ</span>

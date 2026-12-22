@@ -29,6 +29,10 @@ export interface StockRow {
   score_d5: number | null;
   score_d20: number | null;
   position: number | null;
+  prev_rank?: Rank | null;       // 前営業日。古い配布データには以下の4列が無い
+  prev_position?: number | null;
+  rsi?: number | null;
+  turnover_today?: number | null;  // 当日終値（途中経過ではその時点の価格）×出来高
   universe: number;
   turnover20: number | null;
   liquid: boolean;
@@ -391,6 +395,7 @@ export interface Home {
   temperature?: Temperature | null;     // 相場の温度（null = 作れなかった。古いデータには無い）
   short_positions?: ShortPosSummary | null;   // 機関の空売り残高の一覧の入口（null = 記録が無い。古いデータには無い）
   flags?: FlagSummary | null;           // 規制・注意の対象の一覧の入口（null = 取得できなかった。古いデータには無い）
+  stocks: StockRow[];  // 取得済みの latest と共有
   watchlist: StockRow[];
   movers: StockRow[];               // 流動性のある銘柄のうち、理由の付いたもの（画面側で作る）
   upcoming?: StockRow[];            // これからの材料のある銘柄（画面側で作る。古いデータでは undefined）

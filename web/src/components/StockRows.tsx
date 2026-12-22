@@ -3,7 +3,7 @@ import { go } from "../router";
 import type { StockRow } from "../types";
 import { Delta, Icon, RankBadge, RowMarks, ThemeChip, WhyNote, hasMarks } from "./ui";
 
-export function RankingRows({ rows }: { rows: StockRow[] }) {
+export function RankingRows({ rows, movement = false }: { rows: StockRow[]; movement?: boolean }) {
   return (
     <div className="stock-rows ranking-rows num">
       <div className="stock-columns">
@@ -11,7 +11,12 @@ export function RankingRows({ rows }: { rows: StockRow[] }) {
       </div>
       {rows.map((r, i) => (
         <button className="stock-line" key={r.code} onClick={() => go(`stock/${r.code}`)}>
-          <span className="place">{i + 1}</span>
+          <span className="place">{i + 1}
+            {movement && r.prev_position != null && r.position != null && (
+              <small className="place-change" aria-label={`前営業日 ${r.prev_position}位`}>
+                {r.prev_position === r.position ? "→" : (r.prev_position > r.position ? "↑" : "↓") + Math.abs(r.prev_position - r.position)}
+              </small>
+            )}</span>
           <span className="stock-identity">
             <b>{r.name ?? r.code}</b>
             <small>{r.code}{r.segment && <span className="stock-segment">{r.segment}</span>}

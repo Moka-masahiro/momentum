@@ -1,5 +1,6 @@
 import { api, paths, useData } from "../data";
 import { Card, ErrorBox, Icon, Loading } from "../components/ui";
+import { changes } from "../highlights";
 import { WatchRows } from "../components/StockRows";
 import { back, go } from "../router";
 import type { Home } from "../types";
@@ -18,6 +19,9 @@ export default function Watchlist() {
       {error && !data && <ErrorBox message={error} onRetry={reload} />}
       {data && (
         <Card title={`登録銘柄（${rows.length}）`} icon="star" link="まとめて追加" onLink={() => go("settings")}>
+          {rows.length > 0 && <button className="watch-link" onClick={() => go("focus/watch")}>
+            <Icon name="pulse" size={17} />ウォッチの変化 <b>{rows.filter(r => changes(r).length).length}銘柄</b><Icon name="chev" size={16} />
+          </button>}
           {rows.length ? <WatchRows rows={rows} /> : (
             <div className="empty-watch">
               <Icon name="star" size={32} />

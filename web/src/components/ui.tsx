@@ -9,6 +9,17 @@ const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLineca
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const s = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true } as const;
   switch (name) {
+    case "up":
+    case "down":
+      return <svg {...s}><path {...P} d={name === "up" ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"} /></svg>;
+    case "filter":
+      return <svg {...s}><path {...P} d="M3 6h8m4 0h6M3 12h2m4 0h12M3 18h12m4 0h2" /><circle {...P} cx="13" cy="6" r="2" /><circle {...P} cx="7" cy="12" r="2" /><circle {...P} cx="17" cy="18" r="2" /></svg>;
+    case "map":
+      return <svg {...s}><rect {...P} x="3" y="4" width="18" height="16" rx="2" /><path {...P} d="M11 4v16m0-9h10m-5 0v9" /></svg>;
+    case "compare":
+      return <svg {...s}><path {...P} d="M3 4v16h18M6 15l4-6 4 3 6-8M6 8l4 5 4 3 6-5" /></svg>;
+    case "plus":
+      return <svg {...s}><path {...P} d="M5 12h14M12 5v14" /></svg>;
     case "podium":
       return <svg {...s}><path {...P} d="M3 20V10h6V4h6v9h6v7zM9 10v10m6-7v7" /></svg>;
     case "grid":

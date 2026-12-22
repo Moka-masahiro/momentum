@@ -49,6 +49,21 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: "explore",
+    title: "注目銘柄を探して比較する",
+    desc: "ウォッチの変化、条件検索、業種マップと銘柄比較",
+    steps: [
+      { route: "", target: "today-focus", title: "今日の動きに気づく",
+        body: "数字をタップすると、該当銘柄と判定条件が開きます。「ウォッチの変化」には、登録銘柄のランクや株価の変化、シグナルと開示がまとまります。" },
+      { route: "screen", target: "screen-filters", title: "条件を組み合わせる",
+        body: "上のボタンで条件をまとめて設定できます。市場や業種、スコア、売買代金、RSIを変えると、その場で下の一覧が更新されます。" },
+      { route: "sectors", target: "industry-map", title: "活発な業種を見つける",
+        body: "赤は上昇、青は下落です。売買代金の大きい業種から順に並びます。業種を開くと、個別銘柄を見たり、さらに条件を絞ったりできます。" },
+      { route: "compare", target: "compare-picker", title: "最大3銘柄を見比べる",
+        body: "一覧の＋や銘柄検索から追加します。2銘柄以上選ぶと、同じ日を起点とした値動きと、ランクやRSIなどの比較表が出ます。" },
+    ],
+  },
+  {
     key: "market",
     title: "地合いの見方",
     desc: "相場全体が強いのか、一部だけなのか",

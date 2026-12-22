@@ -5,7 +5,13 @@ import { go, recentStocks } from "../router";
 import type { StockRow } from "../types";
 import { Icon, RankBadge, Sheet } from "./ui";
 
-export default function SearchSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function SearchSheet({ open, onClose, onSelect, exclude = [], watched = [] }: {
+  open: boolean;
+  onClose: () => void;
+  onSelect?: (code: string) => void;
+  exclude?: string[];
+  watched?: StockRow[];
+}) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<StockRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -43,12 +49,16 @@ export default function SearchSheet({ open, onClose }: { open: boolean; onClose:
 
   const open_ = (code: string) => {
     onClose();
-    go(`stock/${code}`);
+    if (onSelect) {
+      onSelect(code);
+      setQ("");
+    } else go(`stock/${code}`);
   };
-  const recent = open && !q.trim() ? recentStocks() : [];
+  const recent = open && !q.trim() ? (onSelect ? watched : recentStocks()) : [];
+  const hits = onSelect ? items.filter(r => !r.missing && !exclude.includes(r.code)) : items;
 
   return (
-    <Sheet open={open} onClose={onClose} title="銘柄検索">
+    <Sheet open={open} onClose={onClose} title={onSelect ? "比較する銘柄を追加" : "銘柄検索"}>
       <div className="flex items-center gap-2 tile !py-0 focus-within:!border-[var(--accent)]">
         <span className="t-3"><Icon name="search" size={18} /></span>
         <input
@@ -69,17 +79,17 @@ export default function SearchSheet({ open, onClose }: { open: boolean; onClose:
       {busy && <div className="loading-bar mt-2" />}
       {err && <p className="t-warn text-[13px] mt-2">{err}</p>}
       <div className="mt-2 min-h-[40vh]">
-        {items.map((r) => (
+        {hits.map((r) => (
           <button key={r.code} className="list-row" style={{ gridTemplateColumns: "1fr auto 40px" }} onClick={() => open_(r.code)}>
             <span className="list-name"><b>{r.name}</b><small>{r.code} · {r.segment ?? "—"}{r.missing ? " · 日足なし" : ""}</small></span>
             <span className="text-right text-[16px] font-bold num">{r.missing ? "" : num(r.score)}</span>
             <span className="text-center">{!r.missing && <RankBadge rank={r.rank} />}</span>
           </button>
         ))}
-        {q.trim() && !busy && items.length === 0 && !err && <p className="note mt-3">見つかりませんでした。</p>}
+        {q.trim() && !busy && hits.length === 0 && !err && <p className="note mt-3">{onSelect ? "追加できる銘柄がありません。" : "見つかりませんでした。"}</p>}
         {recent.length > 0 && (
           <>
-            <div className="note mt-2 mb-1">最近見た銘柄</div>
+            <div className="note mt-2 mb-1">{onSelect ? "ウォッチから追加" : "最近見た銘柄"}</div>
             {recent.map((r) => (
               <button key={r.code} className="list-row" style={{ gridTemplateColumns: "1fr 20px" }} onClick={() => open_(r.code)}>
                 <span className="list-name"><b>{r.name ?? r.code}</b><small>{r.code}</small></span>

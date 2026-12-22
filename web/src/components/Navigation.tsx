@@ -21,6 +21,12 @@ const primary = [
   ["watchlist", "star", "ウォッチ"],
 ];
 const sections = [
+  ["銘柄を探す", [
+    ["focus", "pulse", "今日の注目"],
+    ["screen", "filter", "スクリーニング"],
+    ["sectors", "map", "業種マップ"],
+    ["compare", "compare", "銘柄比較"],
+  ]],
   ["マーケット", [
     ["market", "bars", "地合い"],
     ["themes", "tag", "テーマ"],

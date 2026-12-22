@@ -14,6 +14,10 @@ function current(): string {
 }
 
 export function go(path: string) {
+  if (path === current()) {
+    window.scrollTo(0, 0);
+    return;
+  }
   pushing = true;
   window.location.hash = `/${path}`;
 }
@@ -41,6 +45,21 @@ export function useRoute(): string[] {
     requestAnimationFrame(() => window.scrollTo(0, target));
   }, [path]);
   return path.split("/").filter(Boolean).map(decodeURIComponent);
+}
+
+/** 同じ履歴に戻ったときに、絞り込みや「さらに表示」の件数もスクロール位置と一緒に戻す。 */
+export function useEntryState<T>(key: string, initial: T) {
+  const hash = window.location.hash;
+  const [value, setValue] = useState<T>(() => window.history.state?.[key] ?? initial);
+  useEffect(() => {
+    if (window.location.hash !== hash) return;
+    try {
+      window.history.replaceState({ ...window.history.state, [key]: value }, "");
+    } catch {
+      /* 履歴の書き換えが制限されていても、今の画面では操作できる */
+    }
+  }, [key, value, hash]);
+  return [value, setValue] as const;
 }
 
 /** 最近見た銘柄（検索シートに出す）。端末のブラウザにだけ保存する。 */

@@ -127,6 +127,7 @@ def latest_table(p: data.Panel, f: dict, base, liquid, events) -> pd.DataFrame:
     df = pd.DataFrame({
         "close": cf.iloc[-1],
         "traded_today": c.iloc[-1].notna(),
+        "turnover_today": c.iloc[-1] * p.volume.iloc[-1],
         "chg1": chg(1), "chg5": chg(5), "chg20": chg(20), "chg60": chg(60),
         "score": score.iloc[-1],
         "score_d1": sf.iloc[-1] - sf.iloc[-2],
@@ -148,9 +149,17 @@ def latest_table(p: data.Panel, f: dict, base, liquid, events) -> pd.DataFrame:
     df["last_date"] = [d.strftime("%Y-%m-%d") if isinstance(d, pd.Timestamp) else None for d in last_date]
     df["rank"] = [ind.rank_letter(x) for x in df["score"]]
     # 順位は流動性のある銘柄の中で数える（ランキング画面の既定と揃える）
-    ranked = df[df["liquid"] & df["score"].notna()].sort_values("t", ascending=False)
-    df["position"] = pd.Series(np.arange(1, len(ranked) + 1), index=ranked.index)
+    def positions(i):
+        mask = liquid.iloc[i] & score.iloc[i].notna()
+        ranked = f["t"].iloc[i][mask].sort_values(ascending=False, kind="stable")
+        return pd.Series(np.arange(1, len(ranked) + 1), index=ranked.index)
+
+    ranked = positions(-1)
+    df["position"] = ranked
     df["universe"] = len(ranked)
+    # 前営業日の母集団で順位を計算。売買がない日は過去のランクを持ち越さない。
+    df["prev_position"] = positions(-2)
+    df["prev_rank"] = [ind.rank_letter(x) for x in score.iloc[-2].where(c.iloc[-2].notna())]
     m = p.master.reindex(df.index)
     df["name"] = m["name"]
     df["segment"] = m["segment"]

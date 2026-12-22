@@ -21,7 +21,7 @@ import short_history  # noqa: E402
 import short_positions  # noqa: E402
 import flag_history  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, indicators as ind, reaction, reasons as rsn, signals as sig, temperature, themes, vix  # noqa: E402
+from momentum import compute, data, export, indicators as ind, reaction, reasons as rsn, signals as sig, temperature, themes, vix  # noqa: E402
 
 
 def _frames(closes: list[float], flat_days: set[int] = frozenset()):
@@ -36,6 +36,39 @@ def _frames(closes: list[float], flat_days: set[int] = frozenset()):
     o = c.copy()
     v = pd.DataFrame({"X": [1000.0] * len(closes)}, index=idx)
     return o, h, l, c, v
+
+
+def test_latest_previous_ranks_use_the_previous_universe_and_unrounded_score():
+    dates = pd.bdate_range("2026-01-05", periods=22)
+    codes = ["1000", "1001", "1002", "1003"]
+    c = pd.DataFrame(200.0, index=dates, columns=codes)
+    c.iloc[-2, 2] = np.nan
+    c.iloc[-1, 3] = np.nan
+    master = pd.DataFrame(dict(name=codes, segment="プライム", sector33="電気機器"), index=codes)
+    p = data.Panel(c, c, c, c, c * 5000, master)
+    f = {k: c.copy() for k in ("score", "t", "power", "sr", "rsi", "acc", "stab", "turnover20", "relvol")}
+    f["score"].iloc[-2] = [84.99, 90, 96, 98]
+    f["score"].iloc[-1] = [85, 70, 70, np.nan]
+    f["t"].iloc[-2] = [1.1, 1.2, 1.3, 1.4]
+    f["t"].iloc[-1] = [1.1, 1, 1, np.nan]
+    f["rsi"].iloc[-1] = [49.96, 62, 81, np.nan]
+    f["turnover20"][:] = 1e8
+    f["turnover20"].iloc[-2, 1] = 1e6
+    base = c.notna()
+    liquid = base & (f["turnover20"] >= compute.MIN_TURNOVER)
+    events = pd.DataFrame(columns=["date", "code", "key"])
+    table = compute.latest_table(p, f, base, liquid, events)
+    first, thin, new, paused = [export.row(code, table.loc[code]) for code in codes]
+    assert first["prev_rank"] == "A" and first["rank"] == "S"
+    assert first["prev_position"] == 2 and first["position"] == 1
+    assert first["rsi"] == 50 and first["turnover_today"] == 200_000_000
+    assert thin["prev_position"] is None and thin["prev_rank"] == "S"
+    assert new["prev_position"] is None and new["prev_rank"] is None
+    assert (thin["position"], new["position"]) == (2, 3)
+    assert paused["prev_position"] == 1 and paused["position"] is None
+    assert paused["turnover_today"] is None and paused["rsi"] is None
+    assert set(export.LATEST_COLUMNS) <= first.keys()
+    assert {"prev_rank", "prev_position", "rsi", "turnover_today"} <= set(export.LATEST_COLUMNS)
 
 
 def test_price_limit_table():

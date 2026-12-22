@@ -38,6 +38,7 @@ LATEST_COLUMNS = (
     "score", "rank", "score_d1", "score_d5", "score_d20", "position", "turnover20",
     "liquid", "base", "traded_today", "last_date", "signals_today", "t",
     "why", "why_text", "idio", "vr", "disc", "disc_text", "std_ratio", "disc_new", "disc_new_text", "theme", "theme_flow",
+    "prev_rank", "prev_position", "rsi", "turnover_today",
 )
 # 開示の一覧の列（reasons.compute の feed）。pending が next / pm のものは、まだ値動きに効いていない。
 # late は新着（株価を取得したあとで、開示だけ取り直して見つかったもの）
@@ -83,6 +84,10 @@ def row(code: str, r: pd.Series, theme: tuple | None = None) -> dict:
         "score_d1": _r(r["score_d1"]), "score_d5": _r(r["score_d5"]), "score_d20": _r(r["score_d20"]),
         "position": None if pd.isna(r["position"]) else int(r["position"]),
         "universe": int(r["universe"]),
+        "prev_rank": _str(r.get("prev_rank")),
+        "prev_position": None if pd.isna(r.get("prev_position")) else int(r["prev_position"]),
+        "rsi": _r(r.get("rsi")),
+        "turnover_today": _r(r.get("turnover_today"), 0),
         "turnover20": _r(r["turnover20"], 0),
         "liquid": bool(r["liquid"]),
         "base": bool(r["base"]),
@@ -157,7 +162,7 @@ def _home(st: State, rows: dict, market: dict, built_at: str, margin: dict) -> d
     counts = ev_today.groupby("key").size().to_dict()
     df = st.latest
     m = df["base"] & df["score"].notna() & (df["turnover20"] >= 50_000_000)
-    top = df[m].sort_values("t", ascending=False).head(5)
+    top = df[m].sort_values("t", ascending=False, kind="stable").head(5)
 
     def h20(key, field):
         return ((st.stats.get(key) or {}).get("horizons", {}).get("20") or {}).get(field)
