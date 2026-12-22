@@ -548,6 +548,47 @@ def test_should_build_skips_market_holidays():
     assert should_build.decide(at("2026-10-12 14:00"), "2026-10-09 17:25", manual=True)[0]   # 手動はいつでも
 
 
+def test_closing_flash_is_once_per_trading_day_and_never_replaces_evening():
+    from datetime import datetime
+    am = {"built": "2026-10-09 12:01", "as_of": "2026-10-09", "session": "am"}
+    flash = {**am, "built": "2026-10-09 16:01", "session": "flash"}
+
+    def mode(t, last=am, day="2026-10-09", manual=False):
+        now = datetime.fromisoformat(f"{day} {t}").replace(tzinfo=should_build.JST)
+        return should_build.plan(now, last, manual=manual)[0]
+
+    assert mode("15:52") == "skip"
+    assert mode("15:53") == "flash"
+    assert mode("15:57", {}) == "flash"                     # 前場の更新が抜けても速報は作る
+    assert mode("16:29") == "flash"
+    assert mode("16:30") == "skip"
+    assert mode("16:02", flash) == "skip"                  # タイマーと cron の重複
+    assert mode("16:02", {**am, "session": "close", "built": "2026-10-09 15:51"}) == "skip"
+    assert mode("15:53", day="2026-10-10") == "skip"        # 土曜
+    assert mode("15:53", day="2026-10-12") == "skip"        # 祝日
+    assert mode("15:53", flash, day="2026-10-13") == "flash"
+    assert mode("15:53", manual=True) == "full"            # 手動の全体更新は従来どおり
+    assert mode("17:17", flash) == "full"
+    assert mode("17:17", {**flash, "built": "2026-10-09 17:02"}) == "full"
+    assert mode("18:47", flash) == "full"                  # 夕方の実行が抜けた場合
+    assert mode("08:37", flash, day="2026-10-13") == "skip"  # 速報は開示だけの更新に使わない
+
+
+def test_closing_flash_requires_todays_prices_and_volume():
+    from datetime import date, datetime
+    now = datetime(2026, 10, 9, 15, 58, tzinfo=build.JST)
+    assert build.stale_reason(now, date(2026, 10, 8), 1.0, flash=True)
+    assert build.stale_reason(now, now.date(), 0.89, flash=True)
+    assert build.stale_reason(now, now.date(), 0.90, flash=True) is None
+    assert build.stale_reason(now, now.date(), 0.89) is None  # 通常の判定は従来どおり
+    bars = pd.DataFrame({"date": ["2026-10-07"] * 2 + ["2026-10-08"] * 2 + ["2026-10-09"] * 2,
+                         "code": ["X", "Y"] * 3, "volume": [1, 1, 1, 1, 0, 0], "close": [10.0] * 6})
+    assert build._today_share(bars) == 0.0
+    bars.loc[4:, "volume"] = 1
+    bars.loc[5, "close"] = np.nan
+    assert build._today_share(bars) == 0.5
+
+
 def test_light_update_picks_up_disclosures_after_the_evening_build():
     # 開示だけの更新: 夕方の更新（金曜 17:25）のあとに出た開示を、夜と翌朝に拾う。
     # 2026-10-09（金）〜 10-13（火）。10/12（月）は祝日
@@ -710,7 +751,8 @@ def test_next_update_skips_closed_days():
     from datetime import datetime
     at = lambda s: datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=build.JST)  # noqa: E731
     nxt = lambda s: market_days.next_update(at(s)).strftime("%Y-%m-%d %H:%M")        # noqa: E731
-    assert nxt("2026-10-08 12:01") == "2026-10-08 17:30"      # 昼の実行のあとは夕方（自分自身の 12:05 は数えない）
+    assert nxt("2026-10-08 12:01") == "2026-10-08 16:05"      # 前場の次は大引け速報
+    assert nxt("2026-10-08 16:01") == "2026-10-08 17:30"      # 速報の次は全体の更新
     assert nxt("2026-10-08 17:25") == "2026-10-09 12:05"      # 夕方の実行のあとは翌日の昼
     assert nxt("2026-10-09 17:25") == "2026-10-13 12:05"      # 金曜の夕方 → 土日と祝日（10/12）を飛ばして火曜
     assert nxt("2026-10-09 11:00") == "2026-10-09 12:05"      # 午前に手で作った場合
@@ -1083,6 +1125,15 @@ def test_reaction_metrics_on_synthetic_panel():
     key = ("2000", after_close.strftime("%Y-%m-%d %H:%M"), "業績予想の上方修正に関するお知らせ")
     assert rx.by_key[key] == {"t": "post", "r": 10.0, "r5": 10.0, "n5": 5, "gap": 8.0, "oc": 1.85, "tr": 4.4,
                               "liq": True, "with": ["配当"]}
+
+
+def test_reaction_flash_uses_complete_day():
+    p, base, liquid, idx, _ = _reaction_panel()
+    disc = pd.DataFrame([{"time": idx[-1] + pd.Timedelta(hours=8), "code": "2004", "title": "月次売上速報"}])
+    assert reaction.table(p, base, liquid, disc, session="am").iloc[0]["partial"] == "am"
+    flash = reaction.table(p, base, liquid, disc, session="flash")
+    assert pd.isna(flash.iloc[0]["partial"])
+    pd.testing.assert_frame_equal(flash, reaction.table(p, base, liquid, disc, session="close"))
 
 
 def test_reaction_five_days_are_partial_near_the_end_and_flag_later_disclosures():

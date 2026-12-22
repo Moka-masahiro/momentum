@@ -84,10 +84,15 @@ function Main() {
     const onShow = () => {
       if (document.visibilityState === "visible") void refreshIfUpdated();
     };
+    // アプリを見ながら更新を待っている間も、予定時刻の前後だけ新着を確認する。
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshIfUpdated(true);
+    }, 60_000);
     document.addEventListener("visibilitychange", onShow);
     window.addEventListener("focus", onShow);
     window.addEventListener("online", onShow);
     return () => {
+      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener("focus", onShow);
       window.removeEventListener("online", onShow);

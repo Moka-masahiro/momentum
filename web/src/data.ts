@@ -226,14 +226,21 @@ const refreshListeners = new Set<() => void>();
 let lastCheck = 0;
 
 /**
- * アプリに戻ってきたとき（画面が再び表示されたとき）に呼ぶ。データが作り直されていれば、開いている画面を
+ * アプリに戻ったときと、更新予定の前後に画面を表示している間に呼ぶ。データが作り直されていれば、開いている画面を
  * 読み直す。ホーム画面に置いたアプリは閉じずに裏に回るだけなので、これが無いと前の日のデータを出し続ける。
  */
-export async function refreshIfUpdated(): Promise<void> {
-  if (Date.now() - lastCheck < 60_000) return; // 続けて何度も確かめない
-  lastCheck = Date.now();
+export async function refreshIfUpdated(nearScheduleOnly = false): Promise<void> {
   const before = metaPromise ? await metaPromise.catch(() => null) : null;
   if (!before) return; // まだ読み込み前（または失敗）。ふつうの読み込みに任せる
+  const now = Date.now();
+  if (now - lastCheck < 60_000) return; // 続けて何度も確かめない
+  if (nearScheduleOnly) {
+    if (!before.next) return;
+    const due = Date.parse(`${before.next.replace(" ", "T")}:00+09:00`);
+    const minutes = (now - due) / 60_000;
+    if (!(minutes >= -10 && minutes <= 30)) return;
+  }
+  lastCheck = now;
   let after: Meta;
   try {
     const r = await fetch(`${DATA}meta.json`, { cache: "no-cache" });
@@ -370,6 +377,7 @@ function upcomingRows(l: Latest): StockRow[] {
 
 export const paths = {
   home: "home",
+  status: "status",
   ranking: (segment: string, minTurnover: number, limit: number) => `ranking|${segment}|${minTurnover}|${limit}`,
   stock: (code: string) => `stock|${code}`,
   signals: (date?: string) => `signals|${date ?? ""}`,

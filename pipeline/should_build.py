@@ -5,6 +5,9 @@
 2026-08-27 ごろから5〜7時間遅れて届くので予備にしてあり、どの回の分かは予定の時刻ではなく
 届いた時刻で決める（遅れて届いた昼の分が、夕方の回の予備になる）。
 
+大引け速報（flash）
+- 取引日 15:53〜16:30 に1回だけ、終値で計算する。夕方の全体更新は別に行う。
+
 全体の更新（株価を取り直す。full）
 - 平日 11:30〜12:30（前場の引け後）: 今日 11:30 以降に作ったデータがまだ無ければ作る
 - 平日 17:00〜24:00（大引け後）: 今日 17:00 以降に作ったデータがまだ無ければ作る
@@ -16,7 +19,7 @@
 
 開示だけの更新（株価は大引け後に取得した分を使い回し、適時開示だけ取り直す。light）
 全体の更新をしないと決まったときに、次をすべて満たせば行う（夕方の更新のあとに出た開示を、夜と翌朝に拾うため）。
-- 取引日の 9:00〜17:00 ではない（その間は昼と夕方の全体の更新に任せる）
+- 取引日の 9:00〜17:00 ではない（その間は前場・速報・夕方の更新に任せる）
 - 公開中のデータが、直近の大引けのもの（古いデータに新しい時刻を付けて、更新が届いたように見せない）
 - そのときに取得した結果が残してある（実行記録の kept。build.py --keep が Actions のキャッシュに置く名前）
 - 新しい開示が出ている見込みがある: 取引日の 8:00 以降は前の公開から10分以上、それより前と休場日は
@@ -39,6 +42,7 @@ import market_days
 
 JST = timezone(timedelta(hours=9))
 AM = ("11:30", "12:30")   # 前場の引け後（build.py の SESSION_AM と同じ）
+FLASH = ("15:53", "16:30")  # 大引け速報。タイマーの再試行と起動までの遅れを見込む
 CLOSE_FROM = "17:00"      # 大引け後の回。JPX の信用残・品貸料（16時ごろ公表）がそろってから
 LIGHT_OFF = ("09:00", "17:00")       # 取引日のこの間は、開示だけの更新をしない
 TDNET_FROM = "08:00"                 # 適時開示が出始める時刻（実測 2026-09-08〜10-09 で最も早い開示は 08:00）
@@ -90,13 +94,26 @@ def light(now: datetime, last: dict) -> tuple[bool, str]:
     return True, f"前の公開（{published}）より後の開示を取り直す"
 
 
+def flash_window(now: datetime) -> bool:
+    return FLASH[0] <= now.strftime("%H:%M") < FLASH[1]
+
+
 def plan(now: datetime, last: dict, manual: bool, want_light: bool = False) -> tuple[str, str]:
-    """(full = 全体の更新 / light = 開示だけの更新 / skip = 何もしない / error = 頼まれたことができない, 理由)"""
+    """(full = 全体の更新 / flash = 大引け速報 / light = 開示だけの更新 / skip = 何もしない / error = 頼まれたことができない, 理由)"""
     if manual and want_light:
         if not kept_name(last):
             return "error", "開示だけ取り直すための取得結果が残っていません。先に全体の更新（light を外した Run workflow）を行ってください"
         return "light", "手動の実行（開示だけ）"
-    go, why = decide(now, last.get("built") or "", manual)
+    built = last.get("built") or ""
+    if not manual and flash_window(now):
+        day = now.strftime("%Y-%m-%d")
+        if not market_days.is_trading_day(now.date()):
+            return "skip", "休場日は大引け速報なし"
+        if built >= f"{day} {FLASH[0]}" or (last.get("as_of") == day and last.get("session") in ("flash", "close")):
+            return "skip", f"{day} の大引けのデータは公開済み"
+        return "flash", f"{day} の終値を先に公開"
+    # 速報が遅れて17時を過ぎても、夕方の全体更新とその予備を止めない。
+    go, why = decide(now, "" if last.get("session") == "flash" else built, manual)
     if go:
         return "full", why
     try:
@@ -127,12 +144,15 @@ def main() -> int:
     built = last.get("built") or ""
     event, auto = os.environ.get("EVENT", ""), os.environ.get("AUTO", "")
     now = datetime.now(JST)
+    manual = event == "workflow_dispatch" and auto != "true"
     try:
-        mode, why = plan(now, last, manual=event == "workflow_dispatch" and auto != "true",
+        mode, why = plan(now, last, manual=manual,
                          want_light=os.environ.get("LIGHT", "") == "true")
     except Exception as e:   # 暦の計算などで想定外のことが起きても、更新を止めない
-        mode, why = "full", f"判定に失敗したので作る（{type(e).__name__}: {e}）"
-    words = {"full": "作る", "light": "開示だけ取り直す", "skip": "作らない", "error": "できない"}[mode]
+        # 速報の時間帯に全体更新へ切り替えて、夕方より前に履歴を確定しない。
+        mode = "skip" if not manual and flash_window(now) else "full"
+        why = f"判定に失敗（{type(e).__name__}: {e}）"
+    words = {"full": "作る", "flash": "大引け速報", "light": "開示だけ取り直す", "skip": "作らない", "error": "できない"}[mode]
     print(f"event={event} cron={os.environ.get('CRON', '')} auto={auto} now={now:%Y-%m-%d %H:%M} "
           f"built={built} → {words}: {why}")
     if mode == "error":

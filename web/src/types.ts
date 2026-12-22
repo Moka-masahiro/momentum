@@ -5,8 +5,8 @@ export type Rank = "S" | "A" | "B" | "C" | "D";
 /** 値動きの理由（pipeline/momentum/reasons.py）。目立って動いた日だけに付く */
 export type Why = "news" | "supply" | "market" | "unknown";
 
-/** データがいつの時点のものか。am = 前場の引け後（当日は前場の値まで）、intraday = 取引時間中の途中 */
-export type Session = "close" | "am" | "intraday";
+/** データがいつの時点のものか。flash = 大引け速報、am = 前場の引け後、intraday = 取引時間中 */
+export type Session = "close" | "flash" | "am" | "intraday";
 
 export interface Series {
   dates: string[];

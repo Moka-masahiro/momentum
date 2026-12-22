@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
-import { api, forgetKey, invalidate } from "../data";
+import { useState } from "react";
+import { api, forgetKey, invalidate, paths, useData } from "../data";
 import { GuideMenu, type Tour } from "../components/Guide";
 import { Card, Icon } from "../components/ui";
 import { mdDate, mdTime, num, slashDate } from "../format";
 import { back, setFlag } from "../router";
-import type { ReasonStatus, SourceStatus } from "../types";
+import type { SourceStatus } from "../types";
 import { addMany, watchlist } from "../watch";
-
-type Status = { built: string; prices_at: string; next: string | null; as_of: string; universe: number; stocks: number; reasons: ReasonStatus | null };
 
 function source(s: SourceStatus | undefined, label: string) {
   if (!s) return "—";
@@ -15,21 +13,13 @@ function source(s: SourceStatus | undefined, label: string) {
 }
 
 export default function Settings({ onStartTour }: { onStartTour: (t: Tour) => void }) {
-  const [st, setSt] = useState<Status | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { data: st, error: err, reload: load } = useData(paths.status, api.status);
   const [text, setText] = useState("");
   const [added, setAdded] = useState<string | null>(null);
   const [count, setCount] = useState(() => watchlist().length);
 
-  const load = () => {
-    setErr(null);
-    api.status().then(setSt).catch((e) => setErr(String(e.message ?? e)));
-  };
-  useEffect(load, []);
-
   const reload = () => {
     invalidate();
-    setSt(null);
     load();
   };
 
@@ -84,11 +74,9 @@ export default function Settings({ onStartTour }: { onStartTour: (t: Tour) => vo
         </table>
         {err && <p className="t-warn text-[12px] mt-2 break-all">{err}</p>}
         <p className="note mt-2">
-          取引のある日の昼（12時ごろ。前場までの途中経過）と夕方（17時半ごろ）に、GitHub Actions が全銘柄の日足を
-          取り直し、指標を計算してここに置き直します。夕方の更新のあとに出た開示は、夜（19時前と20時すぎ）と
-          翌朝（8時40分ごろ）に開示だけ取り直して足します（株価と指標は夕方のまま）。
-          PC の電源は要りません。土日・祝日・年末年始は更新しません。
-          アプリを開いたままにしていても、戻ってきたときに新しいデータがあれば読み直します。
+          取引日の12:05ごろに前場の結果、16:05ごろに大引け速報、17:30ごろに信用残・空売りなどを含む全体更新をお届けします。
+          終値が十分にそろわない場合は速報を見送ります。夜（19時前と20時すぎ）と翌朝（8:40ごろ）は開示を追加します。
+          株価の更新予定の前後と、アプリに戻ったときに新しいデータを確認します。
         </p>
         <button className="btn-ghost w-full mt-2" onClick={reload}>最新のデータを読み込み直す</button>
       </Card>

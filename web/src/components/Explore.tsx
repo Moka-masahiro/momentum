@@ -21,7 +21,7 @@ export function ExplorePage({ title, children }: { title: string; children: (dat
         <>
           <div className="explore-date num">
             <Icon name="calendar" size={15} /><span>{slashDate(data.as_of)}</span>
-            {data.session && data.session !== "close" ? <><SessionBadge session={data.session} />途中経過</> : "大引け"}
+            {data.session && data.session !== "close" ? <><SessionBadge session={data.session} />{data.session !== "flash" && "途中経過"}</> : "大引け"}
           </div>
           <div className="stack">{children(data)}</div>
         </>

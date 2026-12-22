@@ -117,7 +117,7 @@ def table(p, base: pd.DataFrame, liquid: pd.DataFrame, disc: pd.DataFrame | None
     if session == "intraday":
         d.loc[k == last, "tr"] = np.nan          # 取引時間中の途中の売買代金は、1日のどこまでか決まらない
     d["liquid"] = L[k, j]
-    d["partial"] = np.where((k == last) & (session != "close"), session, None)
+    d["partial"] = np.where((k == last) & (session in ("am", "intraday")), session, None)
     traded = ~np.isnan(C[k, j]) & ~np.isnan(prev)
     d = d[traded].copy()
 

@@ -92,7 +92,7 @@ jobs:
       # 機関の空売り残高の報告（pipeline/short_positions/。暗号化）は、JPX に載っているファイル（約6日分）のまだ無い公表日を、
       # 規制・注意の対象（pipeline/flag_history/。暗号化）は、その回に取得した申込日の分を書き足す。
       # VIX（^VIX）は、全体の更新でも開示だけの更新でも取り直す（確定した足だけを使う。momentum/vix.py）。
-      # 昼の回は読むだけ（build.py が判断する）
+      # 昼の回と大引け速報は履歴を読むだけ（build.py が判断する）
       - name: 株価の取得・計算・暗号化
         id: full
         if: needs.check.outputs.mode != 'light'

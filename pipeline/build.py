@@ -15,6 +15,9 @@
 こちらは取れなくても失敗にしない。取れなかったものは画面に「取得できず」と出る。
 --cache を付けたときは、材料も同じフォルダーの extras.pkl に保存して使い回す。
 
+UPDATE_MODE=flash（自動の大引け速報）は当日の値が十分にそろった場合だけ公開する。
+夕方の全体更新まで履歴の追記（--record）と取得結果の保存（--keep）は行わない。
+
 ## 開示だけの更新（--keep と --light）
 
 夕方の更新（17:17）のあとにも会社の開示は出る（実測 2026-09-08〜10-09: 定例を除く開示の 5.7% が 17:17 以降、
@@ -67,6 +70,7 @@ MAX_STALE_DAYS = 6     # 最新の日足がこれより古ければ失敗にす�
 # 昼は当日の日足が「前場の終値まで」の途中経過になる。Yahoo の値は20分ほど遅れて届く
 SESSION_AM = (11 * 60 + 30, 12 * 60 + 30)   # 昼休み。前場の値がそろっている
 SESSION_CLOSE_FROM = 15 * 60 + 50           # 大引け（15:30）の値がそろうころ
+MIN_FLASH_SHARE = 0.9  # 速報は前の取引日に売買のあった銘柄の9割以上に当日の値が必要
 MIN_TODAY_SHARE = 0.5  # 取引時間中の実行で、前の取引日に売買のあった銘柄のうち当日の値が付いた割合が
                        # これ未満なら、取得がおかしいとみて公開しない（夕方の実行に任せる）
 
@@ -88,7 +92,7 @@ def session_of(now: datetime, latest_day) -> str:
     return "close"
 
 
-def stale_reason(now: datetime, latest_day, share: float) -> str | None:
+def stale_reason(now: datetime, latest_day, share: float, *, flash: bool = False) -> str | None:
     """取引日の大引け後の実行なのに当日の日足がそろっていなければ、その理由（公開しない）。そろっていれば None。
 
     Yahoo が当日分をまだ返さないと、前日のデータを「大引け後」として出してしまう（古さの検査は連休に備えて
@@ -99,17 +103,18 @@ def stale_reason(now: datetime, latest_day, share: float) -> str | None:
         return None
     if latest_day != now.date():
         return f"取引日の大引け後なのに、当日の日足がまだありません（最新は {latest_day}）"
-    if share < MIN_TODAY_SHARE:
+    if share < (MIN_FLASH_SHARE if flash else MIN_TODAY_SHARE):
         return f"当日の値が付いた銘柄が少なすぎます（{share * 100:.1f}%）"
     return None
 
 
 def _today_share(bars: pd.DataFrame) -> float:
     """前の取引日に売買のあった銘柄のうち、最新の日にも値が付いた割合。"""
-    b = bars[bars["volume"] > 0]
-    days = sorted(b["date"].unique())
+    # 最新日が全銘柄で出来高ゼロのとき、前日の値を当日の分として数えない。
+    days = sorted(bars["date"].unique())
     if len(days) < 2:
-        return 1.0
+        return 0.0
+    b = bars[(bars["volume"] > 0) & (bars["close"] > 0)]
     had = set(b.loc[b["date"] == days[-2], "code"])
     return len(had & set(b.loc[b["date"] == days[-1], "code"])) / max(len(had), 1)
 
@@ -176,6 +181,12 @@ def main() -> int:
     key = secure.derive_key(passphrase, cfg)
 
     started = time.monotonic()
+    flash = not args.light and os.environ.get("UPDATE_MODE") == "flash"
+    if flash:
+        start = datetime.now(JST)
+        if not should_build.flash_window(start) or not market_days.is_trading_day(start.date()):
+            logger.error("大引け速報の取得時間外です。公開しません")
+            return 1
     kept = None
     if args.light:
         try:
@@ -211,15 +222,17 @@ def main() -> int:
             logger.error("保存した取得結果が大引け後のものではありません（%s）。公開しません", session)
             return 1
     else:
-        session = args.session if args.session != "auto" else session_of(datetime.now(JST), latest.date())
-        if session != "close":
+        session = "flash" if flash else args.session
+        if session == "auto":
+            session = session_of(datetime.now(JST), latest.date())
+        if session in ("am", "intraday"):
             share = _today_share(bars)
             logger.info("session %s: %.1f%% of stocks have today's bar", session, share * 100)
             if share < MIN_TODAY_SHARE and not args.limit:
                 logger.error("取引時間中なのに当日の値が付いた銘柄が少なすぎます（%.1f%%）。公開しません", share * 100)
                 return 1
-        elif args.session == "auto" and not args.cache and not args.limit:   # 手元の確認（古いキャッシュ）では止めない
-            stale = stale_reason(datetime.now(JST), latest.date(), _today_share(bars))
+        elif flash or (args.session == "auto" and not args.cache and not args.limit):
+            stale = stale_reason(datetime.now(JST), latest.date(), _today_share(bars), flash=flash)
             if stale:
                 logger.error("%s。公開しません", stale)
                 return 1
@@ -274,7 +287,7 @@ def main() -> int:
     meta = {
         "v": 1,
         "built": built,
-        # 次に全体の更新が公開される予定（画面が「更新が届いていない」と気づくため。休場日は飛ばす）
+        # 次に株価が更新される予定（画面が「更新が届いていない」と気づくため。休場日は飛ばす）
         "next": market_days.next_update(datetime.now(JST)).strftime("%Y-%m-%d %H:%M"),
         "salt": cfg["salt"],
         "iterations": cfg["iterations"],

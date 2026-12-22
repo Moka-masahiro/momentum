@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Card, Delta, Icon } from "../components/ui";
+import { Card, Delta, Icon, SESSION_LABEL } from "../components/ui";
 import { ExplorePage, Results } from "../components/Explore";
 import { changes, groupHighlights, highlights, type Highlight } from "../highlights";
 import { num, signed } from "../format";
@@ -13,7 +13,7 @@ function Counts({ data, active }: { data: Home; active?: Highlight }) {
   return (
     <>
       <Card className="focus-card" guide="today-focus" title={active ? undefined : "今日の注目銘柄"} icon="pulse"
-        aside={!active && (data.session === "am" ? "前場" : data.session === "intraday" ? "取引中" : "大引け")}>
+        aside={!active && SESSION_LABEL[data.session ?? "close"]}>
         <div className="focus-grid">
           {highlights.map(({ id, label, icon, color }) => (
             <button key={id} onClick={() => go("focus/" + id)} className="focus-item"
