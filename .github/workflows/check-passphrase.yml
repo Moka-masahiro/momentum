@@ -1,0 +1,40 @@
+name: 合言葉の変更準備（確認のみ）
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "trial は一時的な合言葉で予行演習、next は登録した新しい合言葉で確認"
+        type: choice
+        options:
+          - trial
+          - next
+        default: trial
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install 'cryptography>=44'
+      - name: 履歴の移行テスト
+        run: python pipeline/tests/test_passphrase.py
+      - name: 5種類の履歴をメモリー内で検証
+        env:
+          CHECK_MODE: ${{ inputs.mode }}
+          MOMENTUM_PASSPHRASE: ${{ secrets.MOMENTUM_PASSPHRASE }}
+          MOMENTUM_PASSPHRASE_NEXT: ${{ inputs.mode == 'next' && secrets.MOMENTUM_PASSPHRASE_NEXT || '' }}
+        run: python -B pipeline/check_passphrase.py
+      - name: 作業ツリーに変更がないことを確認
+        run: test -z "$(git status --porcelain)"
