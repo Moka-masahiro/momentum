@@ -30,6 +30,14 @@ on:
         description: 開示だけ取り直す（株価は前回の大引け後の取得分を使う。約3分）
         type: boolean
         default: false
+      activate:
+        description: 合言葉の切り替え先（通常は keep。事前に移行確認が成功した場合のみ変更）
+        type: choice
+        options:
+          - keep
+          - MOMENTUM_PASSPHRASE_NEXT
+          - MOMENTUM_PASSPHRASE
+        default: keep
 
 permissions:
   contents: write # 実行記録（pipeline/last_run.json）をコミットするため
@@ -71,8 +79,13 @@ jobs:
     if: needs.check.outputs.mode != 'skip'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ACTIVATE: ${{ inputs.activate || 'keep' }}
     steps:
+      # 前の実行が合言葉を切り替えた場合にも、履歴と参照先を必ず同じ最新版から読む。
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-python@v7
         with:
@@ -82,7 +95,25 @@ jobs:
       - run: pip install -r pipeline/requirements.txt
 
       - name: 回帰テスト
-        run: python pipeline/tests/test_momentum.py
+        run: |
+          python pipeline/tests/test_momentum.py
+          python pipeline/tests/test_passphrase.py
+
+      - name: 使用するシークレット名を確認
+        id: slot
+        run: python pipeline/rotate_passphrase.py select >> "$GITHUB_OUTPUT"
+      - name: 全履歴を照合して合言葉を切り替える（公開前の作業ツリーのみ）
+        if: env.ACTIVATE != 'keep'
+        env:
+          CURRENT_PASSPHRASE: ${{ secrets[steps.slot.outputs.current] }}
+          NEW_PASSPHRASE: ${{ secrets[steps.slot.outputs.other] }}
+          MANUAL_FULL: ${{ github.event_name == 'workflow_dispatch' && !inputs.auto && !inputs.light && needs.check.outputs.mode == 'full' }}
+        run: |
+          test "$MANUAL_FULL" = true
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python pipeline/rotate_passphrase.py stage
+          git add -u -- pipeline/passphrase_slot.txt pipeline/{margin_history,disclosure_history,short_history,short_positions,flag_history}
 
       # 全体の更新または速報（light でなければこちら。check の結果が読めないときも、作る側に倒す）。
       # --record: 大引け後の回なら、信用残の履歴（pipeline/margin_history/。暗号化）に書き足す。
@@ -98,7 +129,7 @@ jobs:
         if: needs.check.outputs.mode != 'light'
         env:
           UPDATE_MODE: ${{ needs.check.outputs.mode }}
-          MOMENTUM_PASSPHRASE: ${{ secrets.MOMENTUM_PASSPHRASE }}
+          MOMENTUM_PASSPHRASE: ${{ secrets[steps.slot.outputs.use] }}
         run: python pipeline/build.py --out web/public/data --keep pipeline/cache/kept.bin --record
 
       # 開示だけの更新: 大引け後の全体の更新が残した取得結果（株価など。暗号化してある）を取り出し、
@@ -113,7 +144,7 @@ jobs:
       - name: 開示の取り直し・計算・暗号化
         if: needs.check.outputs.mode == 'light'
         env:
-          MOMENTUM_PASSPHRASE: ${{ secrets.MOMENTUM_PASSPHRASE }}
+          MOMENTUM_PASSPHRASE: ${{ secrets[steps.slot.outputs.use] }}
         run: python pipeline/build.py --out web/public/data --light pipeline/cache/kept.bin
 
       - uses: actions/setup-node@v7
@@ -128,6 +159,13 @@ jobs:
           npm test
           npm run build
 
+      - name: 新しい合言葉で公開データ・全履歴・保存済み取得結果を読み戻す
+        if: env.ACTIVATE != 'keep'
+        env:
+          MOMENTUM_PASSPHRASE: ${{ secrets[steps.slot.outputs.use] }}
+        run: |
+          git diff --quiet -- pipeline/passphrase_slot.txt pipeline/{margin_history,disclosure_history,short_history,short_positions,flag_history}
+          python pipeline/rotate_passphrase.py verify
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
@@ -137,11 +175,21 @@ jobs:
       # 残せなくても公開は続ける（その日の開示だけの更新が、取り出せずに失敗で終わるだけ）
       - name: 大引け後の取得結果を残す
         if: steps.full.outputs.kept != ''
-        continue-on-error: true
+        continue-on-error: ${{ env.ACTIVATE == 'keep' }}
         uses: actions/cache/save@v6
         with:
           path: pipeline/cache/kept.bin
           key: ${{ steps.full.outputs.kept }}
+
+      # 移行の場合、最新の履歴と参照先を1コミットで反映する。競合・失敗時は公開しない。
+      - name: 合言葉の参照先と移行済みの履歴を同時に反映
+        if: env.ACTIVATE != 'keep'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pipeline/last_run.json pipeline/{margin_history,disclosure_history,short_history,short_positions,flag_history}
+          git commit -m "data: 5種類の履歴と毎日の更新を新しい合言葉に移行"
+          git push origin HEAD:refs/heads/main
 
       # 公開リポジトリは60日間なにも変化が無いと、定時実行が自動で止められる。
       # 毎日の実行記録をコミットして、止まらないようにする（失敗しても公開は続ける）。
@@ -150,6 +198,7 @@ jobs:
       # push は5回までやり直す（2026-11-04 #225 で GitHub 側が「Internal Server Error」で push を断り、
       # 信用残の履歴5日分のコミットが届かなかった。間を置いて取り込み直してから、もう一度送る）
       - name: 実行記録のコミット
+        if: env.ACTIVATE == 'keep'
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"

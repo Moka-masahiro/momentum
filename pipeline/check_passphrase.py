@@ -23,7 +23,7 @@ def check_candidate(current: str, candidate: str) -> None:
     if len(current) < 8:
         raise CheckError("現在の合言葉を利用できません。")
     if not candidate:
-        raise CheckError("MOMENTUM_PASSPHRASE_NEXT が未登録です。現在の設定は変更していません。")
+        raise CheckError("移行先の合言葉が未登録です。現在の設定は変更していません。")
     if len(candidate) < 8 or not candidate.strip() or "\n" in candidate or "\r" in candidate:
         raise CheckError("新しい合言葉は改行のない8文字以上にしてください。")
     if candidate == current:
@@ -58,7 +58,7 @@ def main() -> int:
     current = os.environ.get("MOMENTUM_PASSPHRASE", "")
     trial = os.environ.get("CHECK_MODE") == "trial"
     candidate = secrets.token_urlsafe(32) if trial else os.environ.get("MOMENTUM_PASSPHRASE_NEXT", "")
-    print("一時的な合言葉での予行演習" if trial else "MOMENTUM_PASSPHRASE_NEXT での移行確認")
+    print("一時的な合言葉での予行演習" if trial else "登録済みの新しい合言葉での移行確認")
     try:
         check_candidate(current, candidate)
         # 設定が欠けていても新規作成しない。

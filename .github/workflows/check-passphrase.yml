@@ -30,11 +30,14 @@ jobs:
       - run: python -m pip install 'cryptography>=44'
       - name: 履歴の移行テスト
         run: python pipeline/tests/test_passphrase.py
+      - name: 現在の参照先と移行先を確認
+        id: slot
+        run: python pipeline/rotate_passphrase.py select >> "$GITHUB_OUTPUT"
       - name: 5種類の履歴をメモリー内で検証
         env:
           CHECK_MODE: ${{ inputs.mode }}
-          MOMENTUM_PASSPHRASE: ${{ secrets.MOMENTUM_PASSPHRASE }}
-          MOMENTUM_PASSPHRASE_NEXT: ${{ inputs.mode == 'next' && secrets.MOMENTUM_PASSPHRASE_NEXT || '' }}
+          MOMENTUM_PASSPHRASE: ${{ secrets[steps.slot.outputs.current] }}
+          MOMENTUM_PASSPHRASE_NEXT: ${{ inputs.mode == 'next' && secrets[steps.slot.outputs.other] || '' }}
         run: python -B pipeline/check_passphrase.py
       - name: 作業ツリーに変更がないことを確認
         run: test -z "$(git status --porcelain)"
