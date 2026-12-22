@@ -21,7 +21,7 @@ import short_history  # noqa: E402
 import short_positions  # noqa: E402
 import flag_history  # noqa: E402
 import should_build  # noqa: E402
-from momentum import compute, data, export, indicators as ind, reaction, reasons as rsn, signals as sig, temperature, themes, vix  # noqa: E402
+from momentum import compute, crosses, data, export, indicators as ind, reaction, reasons as rsn, signals as sig, temperature, themes, vix  # noqa: E402
 
 
 def _frames(closes: list[float], flat_days: set[int] = frozenset()):
@@ -546,6 +546,132 @@ def test_should_build_skips_market_holidays():
     assert not auto("2026-10-12 17:17", "2026-10-12 12:01")
     assert not auto("2026-10-12 14:00", "2026-10-09 12:01")   # 時間帯の外では作らない
     assert should_build.decide(at("2026-10-12 14:00"), "2026-10-09 17:25", manual=True)[0]   # 手動はいつでも
+
+
+def test_sma200_dead_cross_only_on_the_day_and_ordered():
+    # 200日線が初めて計算できた日には前日比較できない。翌日、全短期線が下抜ける。
+    idx = pd.bdate_range("2025-01-06", periods=201)
+    frame = pd.DataFrame({"A": [100.] * 100 + [100.1] * 100 + [80.],
+                          "B": [100.] * 200 + [130.], "C": [100.] * 201}, index=idx)
+    assert not crosses.detect(crosses.averages(frame.iloc[:200]), "close")
+    lines = crosses.averages(frame)
+    hits = crosses.detect(lines, "flash")
+    assert set(hits) == {"A"}
+    assert [h["period"] for h in hits["A"]] == [100, 75, 50, 25, 5]
+    for hit in hits["A"]:
+        assert hit["age"] == 0 and not hit["provisional"]
+        assert hit["short"][-2] >= hit["long"][-2] and hit["short"][-1] < hit["long"][-1]
+    assert hits == crosses.detect(lines, "close")
+    for session in ("am", "intraday"):
+        assert all(h["provisional"] for h in crosses.detect(lines, session)["A"])
+
+
+def test_sma200_dead_cross_needs_valid_prices_and_respects_window():
+    idx = pd.bdate_range("2025-01-06", periods=206)
+    frame = pd.DataFrame({"A": [100.] * 200 + [90.] * 6}, index=idx)
+    frame["missing"] = frame["A"]
+    frame.iloc[50, 1] = np.nan  # 途中で1日欠損
+    frame["paused"] = frame["A"]
+    frame.iloc[200, 2] = np.nan
+    # 前日同値→下は1回。下回ったままの営業日は追加しない。
+    hits = crosses.detect(crosses.averages(frame.iloc[:205]), "am")
+    assert set(hits) == {"A"} and len(hits["A"]) == 5
+    assert all(h["date"] == str(idx[200].date()) and h["age"] == 4 and not h["provisional"] for h in hits["A"])
+    assert not crosses.detect(crosses.averages(frame), "close")
+
+
+def test_sma200_dead_cross_is_period_specific_and_does_not_round_before_comparing():
+    idx = pd.bdate_range("2025-01-06", periods=205)
+    frame = pd.DataFrame({"A": [100.] * 100 + [110.] * 100 + [102.] * 5,
+                          "B": [100.] * 204 + [99.99]}, index=idx)
+    hits = crosses.detect(crosses.averages(frame), "close")
+    assert [h["period"] for h in hits["A"]] == [5]
+    assert {h["period"] for h in hits["B"]} == set(crosses.PERIODS)
+    flat = pd.DataFrame({"A": [100.1] * 240}, index=pd.bdate_range("2025-01-06", periods=240))
+    assert not crosses.detect(crosses.averages(flat), "close")
+
+
+def test_sma200_morning_match_is_per_period_and_never_guesses_a_missing_observation():
+    idx = pd.bdate_range("2025-01-06", periods=215)
+    codes = ["keep", "new", "recover", "unknown", "suspended", "quiet", "mixed"]
+    am = pd.DataFrame(100., index=idx, columns=codes)
+    am.iloc[-1] = [90., 105., 95., np.nan, 98., 103., 99.]
+    pm = am.copy()
+    pm.iloc[-1] = [96., 95., 100., 98., np.nan, 104., 94.]
+    # mixed の5日線だけは前場で既に下回り、他の4本は後場に下抜け。
+    am.iloc[-11, -1] = pm.iloc[-11, -1] = 102.
+    am.iloc[-150, -1] = pm.iloc[-150, -1] = 98.
+    first = crosses.averages(am)
+    last = crosses.averages(pm)
+    assert not crosses.morning_history(first, "intraday")
+    saved = crosses.morning_history(first, "am")
+    assert crosses.morning_history(last, "close", saved) == saved
+    candidates = crosses.detect(first, "am", saved)
+    assert all(h["kind"] == "candidate" for row in candidates.values() for h in row if h["age"] == 0)
+    events = crosses.detect(last, "close", saved)
+    assert events == crosses.detect(last, "flash", saved)
+    today = {code: {h["period"]: h["kind"] for h in row if h["age"] == 0} for code, row in events.items()}
+    for code, kind in [("keep", "continued"), ("new", "new"), ("recover", "resolved"), ("unknown", "unavailable")]:
+        assert today[code] == dict.fromkeys(crosses.PERIODS, kind)
+    assert "suspended" not in today and "quiet" not in today
+    assert events["unknown"][0]["morning"] is None
+    assert events["recover"][0]["morning"] == [99.95, 99.975]
+    assert events["recover"][0]["short"][-1] == events["recover"][0]["long"][-1] == 100
+    assert today["mixed"] == {100: "new", 75: "new", 50: "new", 25: "new", 5: "continued"}
+    assert all(h["kind"] == "unavailable" for h in crosses.detect(last, "close")["keep"])
+
+
+def test_sma200_morning_cache_survives_disclosure_refresh_and_expires_by_trading_day():
+    from tempfile import TemporaryDirectory
+
+    idx = pd.bdate_range("2025-01-06", periods=220)
+    frame = pd.DataFrame({"X": [100.] * 214 + [90.] * 6}, index=idx)
+    saved = crosses.morning_history(crosses.averages(frame.iloc[:215]), "am")
+    day = str(idx[214].date())
+    key = bytes(range(32))
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "am.bin"
+        assert build.load_mornings(path, key) == {}
+        build.save_mornings(path, key, saved)
+        assert day.encode() not in path.read_bytes()
+        assert build.load_mornings(path, key) == saved
+        path.write_bytes(b"broken")
+        assert build.load_mornings(path, key) == {}
+    kept = build.pack_kept({"session": "close"}, b"fetched", b"extras", key, mornings=saved)
+    assert build.open_kept(kept, key)["mornings"] == saved
+    later = crosses.averages(frame.iloc[:219])
+    hits = crosses.detect(later, "am", saved)["X"]
+    assert all(h["date"] == day and h["age"] == 4 and h["kind"] == "continued" for h in hits)
+    assert not crosses.morning_history(crosses.averages(frame), "close", saved)
+    # 同じ銘柄でも別の日の候補を使わない。
+    different = {str(idx[213].date()): saved[day]}
+    assert crosses.detect(later, "close", different)["X"][0]["kind"] == "unavailable"
+
+
+def test_sma200_export_keeps_list_and_detail_in_sync():
+    # 表示日数（250日）より前の履歴も計算に使う。低位株も対象にする。
+    close, turnover, _, _ = _theme_panel()
+    close.iloc[:, 0] = 80.
+    close.iloc[-1, 0] = 79.
+    close.iloc[-1, 1] = np.nan
+    master = pd.DataFrame({"name": close.columns, "market": "プライム", "segment": "プライム",
+                           "sector33": "業種A"}, index=close.columns)
+    panel = data.Panel(close, close, close, close, turnover / close, master)
+    st = compute.compute(panel, close.mean(axis=1))
+    st.session = "am"
+    docs = dict(export.documents(st))
+    latest = docs["latest"]
+    rows = [dict(zip(latest["columns"], values)) for values in latest["rows"]]
+    hits = next(r["crosses"] for r in rows if r["code"] == "2000")
+    detail = docs["stocks/2000"]
+    assert detail["crosses"] == hits and len(hits) == 5
+    assert all(h["provisional"] and h["date"] == st.as_of for h in hits)
+    for h in hits:
+        assert len(h["short"]) == len(h["long"]) == crosses.SPARK_DAYS
+        assert h["short"] == detail["cross_chart"][str(h["period"])]
+        assert h["long"] == detail["cross_chart"]["200"]
+    assert docs["stocks/2001"]["cross_chart"]["200"] == []
+    assert len(detail["chart"]["ma25"]) == len(detail["chart"]["ma75"]) == export.CHART_DAYS
 
 
 def test_closing_flash_is_once_per_trading_day_and_never_replaces_evening():

@@ -1,10 +1,11 @@
 // 注目銘柄・絞り込み・業種別集計・銘柄比較の境界条件（合成データのみ）
 import assert from "node:assert/strict";
 import { changes, groupHighlights } from "./highlights.ts";
+import { crossKind, groupCrosses, periods } from "./crosses.ts";
 import { defaults, invalidCriteria, screenStocks } from "./screening.ts";
 import { sectorStats, tileRows } from "./sectors.ts";
 import { relativePrices, validSelection } from "./comparison.ts";
-import type { StockDetail, StockRow } from "./types.ts";
+import type { CrossPeriod, MaCross, StockDetail, StockRow } from "./types.ts";
 
 function row(code: string, fields: Partial<StockRow> = {}): StockRow {
   return {
@@ -86,4 +87,41 @@ assert.deepEqual(common.series.map(s => s.values), [[0, 25, 25], [0, -25, -50]])
 assert.deepEqual(relativePrices(prices, 1).dates, ["04", "05"]);
 assert.equal(relativePrices(prices, 1).partial, false);
 assert.deepEqual(relativePrices([...prices, chart(["02", "03"], [0, 40])], 4).dates, []);
-console.log("注目銘柄・スクリーニング・業種マップ・銘柄比較 OK");
+// 同日2本の交差、過去の再交差、当日分の候補、旧データが混ざる場合。
+function hit(period: CrossPeriod, age: number): MaCross {
+  return { period, date: "2026-03-" + (20 - age), age, provisional: age === 0, short: [11, 9], long: [10, 10] };
+}
+const multi = row("1111", { crosses: [hit(100, 3), hit(100, 0), hit(5, 0)] });
+const past = row("2222", { crosses: [hit(25, 4), hit(5, 2)] });
+const now = row("3333", { crosses: [hit(100, 0)], turnover20: 25_000_000 });
+const sample = [multi, past, now, row("4444", { crosses: [] }), row("5555")];
+const todayCrosses = groupCrosses(sample, [now, past], 1, false);
+assert.deepEqual(periods, [100, 75, 50, 25, 5]);
+assert.equal(todayCrosses.total, 2);
+assert.deepEqual(periods.map(n => todayCrosses.groups[n].length), [2, 0, 0, 0, 1]);
+assert.deepEqual(codes(todayCrosses.groups[100].map(item => item.row)), [now.code, multi.code]);
+const week = groupCrosses(sample, [past], 5, false);
+assert.equal(week.total, 3);
+assert.deepEqual(week.groups[100].map(item => item.hit.age), [0, 0]);
+assert.deepEqual(week.groups[5].map(item => item.hit.age), [0, 2]);
+assert.equal(groupCrosses(sample, [past], 1, true).total, 0);
+assert.equal(groupCrosses(sample, [past], 5, true).total, 1);
+assert.equal(groupCrosses(sample, [], 5, true).total, 0);
+assert.deepEqual(changes(multi), ["100日線 デッドクロス候補", "5日線 デッドクロス候補"]);
+assert.deepEqual(changes(past), []);
+assert.deepEqual(codes(groupHighlights(sample, [past, now]).watch), [now.code]);
+const cleared = { ...hit(100, 0), provisional: false, kind: "resolved" as const };
+const continued = { ...hit(5, 0), provisional: false, kind: "continued" as const };
+const evening = [
+  row("7777", { crosses: [cleared, continued] }),
+  row("8888", { crosses: [cleared] }),
+  row("9999", { crosses: [{ ...continued, kind: "new" }] }),
+];
+const closing = groupCrosses(evening, [evening[1]], 1, false);
+assert.deepEqual([closing.total, closing.active, closing.resolved], [3, 2, 2]);
+assert.equal(groupCrosses(evening, [evening[1]], 1, true).active, 0);
+assert.deepEqual(changes(evening[1]), ["100日線 前場の下抜け解消"]);
+assert.deepEqual(changes(evening[0]), ["100日線 前場の下抜け解消", "5日線 デッドクロス継続"]);
+assert.equal(crossKind(hit(5, 0)), "candidate");
+assert.equal(crossKind(hit(5, 2)), "unavailable");
+console.log("注目銘柄・スクリーニング・業種マップ・銘柄比較・200日線デッドクロス OK");

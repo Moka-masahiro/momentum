@@ -1,3 +1,4 @@
+import { CrossLink } from "./Crosses";
 import { useMemo } from "react";
 import { Card, Delta, Icon, SESSION_LABEL } from "../components/ui";
 import { ExplorePage, Results } from "../components/Explore";
@@ -23,6 +24,7 @@ function Counts({ data, active }: { data: Home; active?: Highlight }) {
             </button>
           ))}
         </div>
+        {!active && <CrossLink data={data} />}
         {!active && watch && (
           <button className="watch-change" onClick={() => go("focus/watch")}>
             <Icon name="star-fill" size={15} /><b>{watch.name ?? watch.code}</b>

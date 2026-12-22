@@ -6,7 +6,7 @@ export const highlights = [
   { id: "volume_spike", label: "出来高急増", icon: "bars", color: "#75dedb", rule: "出来高が直前20日平均の3倍以上、前日比が+2%を超え、価格が当日の値幅の上半分にある銘柄。" },
   { id: "breakout", label: "高値ブレイク", icon: "bolt", color: "#bcadff", rule: "直前60営業日の高値を超え、出来高が直前20日平均の1.5倍以上の銘柄。" },
   { id: "breakdown", label: "トレンド崩れ", icon: "warn", color: "#83baff", rule: "直近5日にスコア70以上を記録し、前日比で2%を超えて下落して25日線を割った銘柄。" },
-  { id: "watch", label: "ウォッチ", icon: "star", color: "#ffd48a", rule: "登録銘柄のうち、ランク変化・前日比で3%以上の値動き・本日のシグナル・引け後の開示のいずれかがある銘柄。複数に該当しても1銘柄と数えます。" },
+  { id: "watch", label: "ウォッチ", icon: "star", color: "#ffd48a", rule: "登録銘柄のうち、ランク変化・前日比で3%以上の値動き・本日のシグナル・200日線のデッドクロス（候補・解消を含む）・引け後の開示のいずれかがある銘柄。複数に該当しても1銘柄と数えます。" },
 ] as const;
 export type Highlight = typeof highlights[number]["id"];
 
@@ -23,6 +23,14 @@ export function changes(r: StockRow): string[] {
   if (r.missing) return [];
   const notes: string[] = [];
   if (r.traded_today) {
+    for (const hit of r.crosses ?? []) {
+      if (hit.age !== 0) continue;
+      const label = hit.kind === "resolved" ? "前場の下抜け解消" :
+        hit.kind === "continued" ? "デッドクロス継続" :
+        hit.kind === "new" ? "後場にデッドクロス" :
+        hit.provisional ? "デッドクロス候補" : "デッドクロス";
+      notes.push(`${hit.period}日線 ${label}`);
+    }
     const rank = rankChange(r);
     if (rank) notes.push("ランク " + rank);
     if (r.chg1 != null && Math.abs(r.chg1) >= 3) notes.push(r.chg1 > 0 ? "3%以上上昇" : "3%以上下落");

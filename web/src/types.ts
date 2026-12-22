@@ -13,6 +13,19 @@ export interface Series {
   values: (number | null)[];
 }
 
+export type CrossPeriod = 100 | 75 | 50 | 25 | 5;
+export type CrossKind = "candidate" | "continued" | "new" | "resolved" | "unavailable";
+export interface MaCross {
+  kind?: CrossKind;
+  morning?: [number, number] | null; // 同日の前場引けの [短期線, 200日線]
+  period: CrossPeriod;
+  date: string;
+  age: number; // 発生日からの営業日数。当日は0
+  provisional: boolean;
+  short: number[]; // 発生日を末尾とする、比較できる直近最大12営業日
+  long: number[];
+}
+
 export interface StockRow {
   code: string;
   name: string | null;
@@ -39,6 +52,7 @@ export interface StockRow {
   traded_today: boolean;
   last_date: string | null;
   signals_today: string[];
+  crosses?: MaCross[]; // 古いデータは未集計、空配列は該当なし
   base?: boolean;       // 終値100円以上（ランキングの母集団）
   t?: number | null;    // モメンタム度の元になる合成z値（同点のときの並び順に使う）
   missing?: boolean;
@@ -537,6 +551,7 @@ export interface StockDetail extends StockRow {
   radar: { key: string; label: string; value: number | null }[];
   rank_history: RankBucket | null;
   signals: StockSignal[];
+  cross_chart?: Record<CrossPeriod | 200, number[]>; // 最新日までの連続した最大12営業日
   report: Report;
   chart: {
     dates: string[];

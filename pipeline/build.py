@@ -56,7 +56,7 @@ import flag_history  # noqa: E402
 import market_days  # noqa: E402
 import secure  # noqa: E402
 import should_build  # noqa: E402
-from momentum import data, export, reaction, reasons, temperature, themes, vix  # noqa: E402
+from momentum import crosses, data, export, reaction, reasons, temperature, themes, vix  # noqa: E402
 from momentum.compute import compute  # noqa: E402
 
 logger = logging.getLogger("build")
@@ -123,9 +123,31 @@ class KeptError(Exception):
     """保存した取得結果を使えない（開示だけの更新をやめる理由）。"""
 
 
-def pack_kept(status: dict, fetched: bytes, extras: bytes, key: bytes) -> bytes:
+def load_mornings(path: Path, key: bytes) -> crosses.MorningHistory:
+    """前場の保存分が無い日も終値の判定は続ける。"""
+    if not path.is_file():
+        return {}
+    try:
+        saved = secure.open_sealed(path.read_bytes(), key)
+        if saved.get("v") == 1 and isinstance(saved.get("mornings"), dict):
+            return saved["mornings"]
+    except Exception:
+        logger.warning("前場の比較データを読めません。終値との照合を省略します")
+    return {}
+
+
+def save_mornings(path: Path, key: bytes, mornings: crosses.MorningHistory) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(secure.seal({"v": 1, "mornings": mornings}, key))
+    tmp.replace(path)
+
+
+def pack_kept(status: dict, fetched: bytes, extras: bytes, key: bytes, *,
+              mornings: crosses.MorningHistory | None = None) -> bytes:
     """大引け後に取得したもの（pickle 済みの日足などと材料）と、そのときの実行記録を、暗号化してまとめる。"""
-    raw = pickle.dumps({"v": KEPT_VERSION, "status": status, "fetched": fetched, "extras": extras},
+    raw = pickle.dumps({"v": KEPT_VERSION, "status": status, "fetched": fetched, "extras": extras,
+                        "mornings": mornings or {}},
                        protocol=pickle.HIGHEST_PROTOCOL)
     return secure.seal_bytes(gzip.compress(raw, compresslevel=3, mtime=0), key)
 
@@ -148,6 +170,7 @@ def main() -> int:
     ap.add_argument("--out", required=True, help="データの出力先（web/public/data）")
     ap.add_argument("--limit", type=int, help="銘柄数を絞る（動作確認用）")
     ap.add_argument("--cache", help="取得結果の保存先。あれば取得せずに読む（開発用）")
+    ap.add_argument("--cross-cache", type=Path, help="200日線と比較する前場の移動平均を暗号化して保存・参照するファイル")
     ap.add_argument("--session", choices=("auto", "close", "am", "intraday"), default="auto",
                     help="いつ時点のデータか。auto は実行した時刻から決める（手元で昼の表示を確かめるときは am）")
     ap.add_argument("--keep", help="大引け後の取得結果を暗号化して保存する先（開示だけの更新 --light で使い回す）")
@@ -277,7 +300,14 @@ def main() -> int:
     (out / "stocks").mkdir(parents=True)
     n_files = 0
     size = 0
-    for name, doc in export.documents(st):
+    # 開示だけの更新では、前場の値も終値と同じ回の保存分を使う。
+    lines = crosses.averages(st.panel.close)
+    if kept:
+        history_am = kept.get("mornings", {})
+    else:
+        history_am = load_mornings(args.cross_cache, key) if args.cross_cache else {}
+    mornings = crosses.morning_history(lines, session, history_am)
+    for name, doc in export.documents(st, lines=lines, mornings=mornings):
         blob = secure.seal(doc, key)
         (out / f"{name}.bin").write_bytes(blob)
         n_files += 1
@@ -335,9 +365,12 @@ def main() -> int:
         status["kept"] = should_build.kept_key(built)
         path = Path(args.keep)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(pack_kept(status, fetched_blob, extras_blob, key))
+        path.write_bytes(pack_kept(status, fetched_blob, extras_blob, key, mornings=mornings))
         logger.info("kept: %s (%.1f MB)", path, path.stat().st_size / 1e6)
         _output("kept", status["kept"])
+    if args.cross_cache and session == "am" and st.as_of in mornings:
+        save_mornings(args.cross_cache, key, mornings)
+        _output("morning_saved", "true")
     STATUS.write_text(json.dumps(status, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     logger.info("done: %s", json.dumps(status, ensure_ascii=False))
     return 0

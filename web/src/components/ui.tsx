@@ -50,6 +50,9 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
       return <svg {...s}><path {...P} d="M5 20V11M10 20V6M15 20v-7M20 20V9" /></svg>;
     case "trend":
       return <svg {...s}><path {...P} d="M3 17l6-6 4 4 8-8" /><path {...P} d="M15 7h6v6" /></svg>;
+    case "cross":
+      return <svg {...s}><path {...P} stroke="var(--gold)" d="M2 17Q10 11 22 10" />
+        <path {...P} d="M2 5Q10 4 14 13Q17 19 22 20" /></svg>;
     case "bolt":
       return <svg {...s}><path {...P} d="M13 3L5 13.5h6L10 21l8-10.5h-6z" /></svg>;
     case "eye":
@@ -168,10 +171,11 @@ export function ThemeBadges({ state, flow }: { state: ThemeState | null; flow: b
   );
 }
 
-type Marked = Pick<StockRow, "why" | "disc" | "std_ratio" | "signals_today" | "theme" | "theme_flow">;
+type Marked = Pick<StockRow, "why" | "disc" | "std_ratio" | "signals_today" | "theme" | "theme_flow" | "crosses">;
 
 export function hasMarks(r: Marked): boolean {
-  return !!(r.why || r.disc || r.theme || (r.std_ratio != null && r.std_ratio < 1) || r.signals_today?.length);
+  return !!(r.why || r.disc || r.theme || (r.std_ratio != null && r.std_ratio < 1) || r.signals_today?.length
+    || r.crosses?.some(hit => hit.age === 0));
 }
 
 /**
@@ -179,6 +183,8 @@ export function hasMarks(r: Marked): boolean {
  * これからの材料（引け後の開示）・制度信用の売り長・当日のシグナル。何も無い銘柄は何も出さない
  */
 export function RowMarks({ row }: { row: Marked }) {
+  const cross = row.crosses?.find(hit => hit.age === 0 && hit.kind !== "resolved");
+  const resolved = row.crosses?.some(hit => hit.age === 0 && hit.kind === "resolved");
   return (
     <>
       <WhyChip why={row.why} />
@@ -186,6 +192,8 @@ export function RowMarks({ row }: { row: Marked }) {
       <DiscChip category={row.disc} prefix="開示: " />
       {row.std_ratio != null && row.std_ratio < 1 && <span className="why why-supply">売り長 {num(row.std_ratio, 2)}倍</span>}
       {!!row.signals_today?.length && <span className="why why-market">⚡ シグナル</span>}
+      {cross && <span className="why why-supply">デッドクロス{cross.provisional && "候補"}</span>}
+      {resolved && <span className="why why-market">前場の下抜け解消</span>}
     </>
   );
 }

@@ -115,6 +115,18 @@ jobs:
           python pipeline/rotate_passphrase.py stage
           git add -u -- pipeline/passphrase_slot.txt pipeline/{margin_history,disclosure_history,short_history,short_positions,flag_history}
 
+      # 前場に記録した移動平均を、アプリを開いていなかった端末でも大引け後に比較できるようにする。
+      # 保存内容は暗号化した直近5営業日分。取得できなければ前場不明として終値を表示する。
+      - name: 前場の比較データを取り出す
+        if: needs.check.outputs.mode != 'light'
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: pipeline/cache/cross-am.bin
+          key: cross-am-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            cross-am-v1-
+
       # 全体の更新または速報（light でなければこちら。check の結果が読めないときも、作る側に倒す）。
       # --record: 大引け後の回なら、信用残の履歴（pipeline/margin_history/。暗号化）に書き足す。
       # JPX に残っている5営業日分のうち、まだ無い日も取って埋める。開示の履歴（pipeline/disclosure_history/。暗号化）にも
@@ -130,7 +142,15 @@ jobs:
         env:
           UPDATE_MODE: ${{ needs.check.outputs.mode }}
           MOMENTUM_PASSPHRASE: ${{ secrets[steps.slot.outputs.use] }}
-        run: python pipeline/build.py --out web/public/data --keep pipeline/cache/kept.bin --record
+        run: python pipeline/build.py --out web/public/data --keep pipeline/cache/kept.bin --cross-cache pipeline/cache/cross-am.bin --record
+
+      - name: 前場の比較データを暗号化したまま引き継ぐ
+        if: steps.full.outputs.morning_saved == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: pipeline/cache/cross-am.bin
+          key: cross-am-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       # 開示だけの更新: 大引け後の全体の更新が残した取得結果（株価など。暗号化してある）を取り出し、
       # 開示だけ取り直して作り直す。取り出せない・取り直せないときは失敗で終わり、公開しない（夕方のデータが残る）

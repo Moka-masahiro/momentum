@@ -6,6 +6,8 @@ import SearchSheet from "./components/SearchSheet";
 import Navigation from "./components/Navigation";
 import { Sheet } from "./components/ui";
 import Disclosures from "./pages/Disclosures";
+import Crosses from "./pages/Crosses";
+import { periods } from "./crosses";
 import Home from "./pages/Home";
 import Highlights from "./pages/Highlights";
 import Margin from "./pages/Margin";
@@ -74,7 +76,7 @@ class Boundary extends Component<{ children: ReactNode }, { error: Error | null 
 }
 
 function Main() {
-  const [page, arg] = useRoute();
+  const [page, arg, detail] = useRoute();
   const [search, setSearch] = useState(false);
   const [guideMenu, setGuideMenu] = useState(false);
   const [tour, setTour] = useState<Tour | null>(null);
@@ -123,7 +125,10 @@ function Main() {
       view = <Compare />;
       break;
     case "stock":
-      view = arg ? <Stock key={arg} code={arg} /> : <NotFound />;
+      view = arg ? <Stock key={arg} code={arg} crossPeriod={periods.find(n => String(n) === detail)} /> : <NotFound />;
+      break;
+    case "crosses":
+      view = <Crosses />;
       break;
     case "ranking":
       view = <Ranking />;

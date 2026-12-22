@@ -23,7 +23,7 @@ from typing import Iterator
 
 import pandas as pd
 
-from . import data, indicators as ind, report, signals as sig, themes as thm
+from . import crosses, data, indicators as ind, report, signals as sig, themes as thm
 from .compute import State
 
 CHART_DAYS = 250           # 詳細画面のチャートの本数（約1年）
@@ -38,7 +38,7 @@ LATEST_COLUMNS = (
     "score", "rank", "score_d1", "score_d5", "score_d20", "position", "turnover20",
     "liquid", "base", "traded_today", "last_date", "signals_today", "t",
     "why", "why_text", "idio", "vr", "disc", "disc_text", "std_ratio", "disc_new", "disc_new_text", "theme", "theme_flow",
-    "prev_rank", "prev_position", "rsi", "turnover_today",
+    "prev_rank", "prev_position", "rsi", "turnover_today", "crosses",
 )
 # 開示の一覧の列（reasons.compute の feed）。pending が next / pm のものは、まだ値動きに効いていない。
 # late は新着（株価を取得したあとで、開示だけ取り直して見つかったもの）
@@ -70,7 +70,7 @@ def _series(s: pd.Series, nd: int = 1) -> dict:
     return {"dates": [d.strftime("%Y-%m-%d") for d in s.index], "values": [_r(x, nd) for x in s]}
 
 
-def row(code: str, r: pd.Series, theme: tuple | None = None) -> dict:
+def row(code: str, r: pd.Series, theme: tuple | None = None, cross_events: list[dict] | None = None) -> dict:
     sigs = r.get("signals_today")
     return {
         "code": code,
@@ -94,6 +94,7 @@ def row(code: str, r: pd.Series, theme: tuple | None = None) -> dict:
         "traded_today": bool(r["traded_today"]),
         "last_date": r["last_date"],
         "signals_today": sigs if isinstance(sigs, list) else [],
+        "crosses": cross_events or [],
         "t": _r(r["t"], 3),
         # 値動きの理由（目立って動いた日だけ。reasons.py）
         "why": _str(r.get("why")),
@@ -113,12 +114,16 @@ def row(code: str, r: pd.Series, theme: tuple | None = None) -> dict:
     }
 
 
-def documents(st: State) -> Iterator[tuple[str, dict]]:
+def documents(st: State, *, lines: dict[int, pd.DataFrame] | None = None,
+              mornings: crosses.MorningHistory | None = None) -> Iterator[tuple[str, dict]]:
     """(ファイル名, 中身) を順に返す。"""
     built_at = datetime.now(JST).strftime("%Y-%m-%d %H:%M")
     latest = st.latest if st.reasons is None else st.latest.join(st.reasons.latest)
     tag = thm.hot_tag(st.themes) if st.themes else {}
-    rows = {code: row(code, r, tag.get(code)) for code, r in latest.iterrows()}
+    if lines is None:
+        lines = crosses.averages(st.panel.close)
+    hits = crosses.detect(lines, st.session, mornings)
+    rows = {code: row(code, r, tag.get(code), hits.get(code)) for code, r in latest.iterrows()}
     market = _market(st)
     hist = margin_wide(st.margin_history, list(st.panel.codes))
     margin = _margin(st, hist)
@@ -144,7 +149,7 @@ def documents(st: State) -> Iterator[tuple[str, dict]]:
         for code in t["codes"]:
             themes_of.setdefault(code, []).append({"name": t["name"], "state": t["state"], "flow": t["flow"]})
     for code in st.panel.codes:
-        doc = stock(st, code, rows[code], pct, ranks, by_code.get(code), themes_of.get(code, []))
+        doc = stock(st, code, rows[code], pct, ranks, by_code.get(code), themes_of.get(code, []), lines=lines)
         doc["margin_hist"] = stock_margin_hist(hist, code)
         if pos_doc:
             sp = pos_detail.get(code)
@@ -528,7 +533,8 @@ def _percentiles(values: pd.Series, mask: pd.Series) -> pd.Series:
 
 
 def stock(st: State, code: str, r: dict, pct: dict, ranks: dict,
-          events: pd.DataFrame | None = None, themes: list | None = None) -> dict:
+          events: pd.DataFrame | None = None, themes: list | None = None, *,
+          lines: dict[int, pd.DataFrame] | None = None) -> dict:
     """1銘柄の詳細。events はその銘柄のシグナル（全銘柄分を毎回なめると遅いので渡してもらう）。"""
     p = st.panel
     lr = st.latest.loc[code]
@@ -553,7 +559,8 @@ def stock(st: State, code: str, r: dict, pct: dict, ranks: dict,
     rep = report.build(o, h, l, c, v, {**metrics, "score_delta5": metrics["score_d5"]})
 
     tail = slice(-CHART_DAYS, None)
-    cf = c.to_frame()
+    if lines is None:
+        lines = crosses.averages(c.to_frame())
     chart = {
         "dates": [d.strftime("%Y-%m-%d") for d in c.index[tail]],
         "open": [_r(x, 2) for x in o.iloc[tail]],
@@ -562,8 +569,8 @@ def stock(st: State, code: str, r: dict, pct: dict, ranks: dict,
         "close": [_r(x, 2) for x in c.iloc[tail]],
         "volume": [_r(x, 0) for x in v.iloc[tail]],
         "score": [_r(x) for x in f["score"][code].iloc[tail]],
-        "ma25": [_r(x, 2) for x in ind.moving_average(cf, 25)[code].iloc[tail]],
-        "ma75": [_r(x, 2) for x in ind.moving_average(cf, 75)[code].iloc[tail]],
+        "ma25": [_r(x, 2) for x in lines[25][code].iloc[tail]],
+        "ma75": [_r(x, 2) for x in lines[75][code].iloc[tail]],
     }
     return {
         **r,
@@ -575,6 +582,7 @@ def stock(st: State, code: str, r: dict, pct: dict, ranks: dict,
         "signals": _stock_events(st, code, events),
         "report": rep,
         "chart": chart,
+        "cross_chart": crosses.recent(lines, code),
         # 値動きの理由（最新日）と直近30日の開示。理由を作れなかった日は None / []
         "reason": _finite(st.reasons.detail.get(code)) if st.reasons else None,
         "disclosures": _finite([{**x, "rx": rx_of(st, code, x)} for x in st.reasons.disclosures.get(code, [])])

@@ -1,3 +1,4 @@
+import { StockCross } from "../components/CrossChart";
 import { StockCompare } from "../components/Comparison";
 import { useEffect, useMemo, useState } from "react";
 import { api, invalidate, paths, useData } from "../data";
@@ -11,10 +12,10 @@ import { histSpan, mdDate, mdTime, num, pct, shares, sharesShort, signed, yen, y
 import { METRICS, RANK_TEXT, type MetricInfo } from "../metrics";
 import { back, go, rememberStock } from "../router";
 import { RxLine } from "../components/Reaction";
-import type { Disclosure, Margin, Reason, Report, StockDetail, StockMarginHist, StockShortPos, StockSignal } from "../types";
+import type { CrossPeriod, Disclosure, Margin, Reason, Report, StockDetail, StockMarginHist, StockShortPos, StockSignal } from "../types";
 import Spark from "../components/Spark";
 
-export default function Stock({ code }: { code: string }) {
+export default function Stock({ code, crossPeriod }: { code: string; crossPeriod?: CrossPeriod }) {
   const { data, error, loading, reload } = useData<StockDetail>(paths.stock(code), () => api.stock(code));
   const [sheet, setSheet] = useState<MetricInfo | null>(null);
   const [watched, setWatchedState] = useState<boolean | null>(null);
@@ -49,7 +50,9 @@ export default function Stock({ code }: { code: string }) {
       {error && !data && <ErrorBox message={error} onRetry={reload} />}
       {data && (
         <div className={loading ? "fade-stale" : ""}>
+          {crossPeriod && <StockCross key={crossPeriod} stock={data} initial={crossPeriod} />}
           <Summary d={data} />
+          {!crossPeriod && !!data.crosses?.length && <StockCross stock={data} initial={data.crosses[0].period} />}
           <ReasonCard d={data} />
           {data.margin_hist && <MarginHistCard h={data.margin_hist} />}
           {data.short_positions && <ShortPosCard s={data.short_positions} />}
@@ -58,6 +61,7 @@ export default function Stock({ code }: { code: string }) {
           <Card icon="trend" title="モメンタム度推移 × 日足" guide="chart" sub="上段=株価、下段=モメンタム度（0〜100）。指で触れた日の値が上に出ます">
             <StockChart chart={data.chart} signals={data.signals} />
           </Card>
+          {!crossPeriod && !data.crosses?.length && <StockCross stock={data} initial={100} />}
           <SignalsCard signals={data.signals} />
           <ReportCard d={data} />
           <Card guide="verify-link">
