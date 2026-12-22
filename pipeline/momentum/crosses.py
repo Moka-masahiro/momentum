@@ -1,4 +1,6 @@
-"""200日単純移動平均線の下抜け。対象は全銘柄。通常のシグナルの10日間の間引きはしない。"""
+"""200日単純移動平均線の上抜け・下抜け。全銘柄が対象。10日間の間引きはしない。"""
+from typing import Literal
+
 import numpy as np
 import pandas as pd
 
@@ -7,7 +9,7 @@ from . import indicators as ind
 PERIODS = (100, 75, 50, 25, 5)
 LOOKBACK = 5
 SPARK_DAYS = 12
-EPS = 1e-8  # 累積和の浮動小数点誤差で同値を下抜けにしない
+EPS = 1e-8  # 累積和の浮動小数点誤差で同値を交差にしない
 # 日付 → 期間 → 銘柄 → 前場の [短期線, 200日線]。保存形式は JSON。
 MorningHistory = dict[str, dict[str, dict[str, list[float]]]]
 
@@ -35,12 +37,6 @@ def recent(lines: dict[int, pd.DataFrame], code: str) -> dict[str, list[float]]:
     return {str(n): line.iloc[window, j].round(4).tolist() for n, line in lines.items()}
 
 
-def _eligible(short: pd.DataFrame, long: pd.DataFrame, i: int) -> np.ndarray:
-    """前日は短期線が200日線以上で、当日も比較できる銘柄。"""
-    prev = short.iloc[i - 1] - long.iloc[i - 1]
-    return ((prev >= -EPS) & long.iloc[i].notna() & short.iloc[i].notna()).to_numpy()
-
-
 def morning_history(lines: dict[int, pd.DataFrame], session: str,
                     history: MorningHistory | None = None) -> MorningHistory:
     """直近5営業日だけ残す。前場に交差しなかった銘柄も、後場の新規と欠測を区別するため保存。"""
@@ -51,16 +47,20 @@ def morning_history(lines: dict[int, pd.DataFrame], session: str,
         snapshot = {}
         for n in PERIODS:
             short = lines[n]
-            eligible = _eligible(short, long, len(long) - 1)
+            # 前日が200日線のどちら側でも、同じ前場の記録から両方向を照合できる。
+            valid = (short.iloc[-2:].notna() & long.iloc[-2:].notna()).all().to_numpy()
             pairs = np.column_stack((short.iloc[-1], long.iloc[-1]))
-            snapshot[str(n)] = dict(zip(long.columns[eligible], pairs[eligible].tolist()))
+            snapshot[str(n)] = dict(zip(long.columns[valid], pairs[valid].tolist()))
         recent_days[dates[-1]] = snapshot
     return recent_days
 
 
 def detect(lines: dict[int, pd.DataFrame], session: str,
-           mornings: MorningHistory | None = None) -> dict[str, list[dict]]:
+           mornings: MorningHistory | None = None, *,
+           direction: Literal["dead", "golden"] = "dead") -> dict[str, list[dict]]:
     """日付・期間・銘柄が一致する前場と終値を照合。新しい日、長い短期線の順で返す。"""
+    # 交差後の側が正になるよう向きをそろえる。前日は同値を含み、当日は同値を含まない。
+    sign = 1 if direction == "golden" else -1
     long = lines[200]
     out: dict[str, list[dict]] = {}
     for age in range(min(LOOKBACK, len(long) - 1)):
@@ -70,12 +70,14 @@ def detect(lines: dict[int, pd.DataFrame], session: str,
         morning = {} if provisional else (mornings or {}).get(date, {})
         for n in PERIODS:
             short = lines[n]
-            eligible = _eligible(short, long, i)
-            below = (short.iloc[i] - long.iloc[i]).to_numpy() < -EPS
+            prev = sign * (short.iloc[i - 1] - long.iloc[i - 1]).to_numpy()
+            now = sign * (short.iloc[i] - long.iloc[i]).to_numpy()
+            eligible = (prev <= EPS) & np.isfinite(now)
+            crossed = now > EPS
             pairs = morning.get(str(n), {})
             # 終値で線が戻ったときも一覧に残す。大引けで欠測の銘柄は解消にしない。
-            candidates = {code for code, (a, b) in pairs.items() if a - b < -EPS}
-            visible = eligible & (below | long.columns.isin(candidates))
+            candidates = {code for code, (a, b) in pairs.items() if sign * (a - b) > EPS}
+            visible = eligible & (crossed | long.columns.isin(candidates))
             for j in np.flatnonzero(visible):
                 code = long.columns[j]
                 am = pairs.get(code)
@@ -83,7 +85,7 @@ def detect(lines: dict[int, pd.DataFrame], session: str,
                     kind = "candidate"
                 elif am is None:
                     kind = "unavailable"
-                elif not below[j]:
+                elif not crossed[j]:
                     kind = "resolved"
                 elif code in candidates:
                     kind = "continued"

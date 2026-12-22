@@ -76,7 +76,7 @@ class Boundary extends Component<{ children: ReactNode }, { error: Error | null 
 }
 
 function Main() {
-  const [page, arg, detail] = useRoute();
+  const [page, arg, detail, direction] = useRoute();
   const [search, setSearch] = useState(false);
   const [guideMenu, setGuideMenu] = useState(false);
   const [tour, setTour] = useState<Tour | null>(null);
@@ -125,10 +125,11 @@ function Main() {
       view = <Compare />;
       break;
     case "stock":
-      view = arg ? <Stock key={arg} code={arg} crossPeriod={periods.find(n => String(n) === detail)} /> : <NotFound />;
+      view = arg ? <Stock key={arg} code={arg} crossPeriod={periods.find(n => String(n) === detail)}
+        crossSide={direction === "golden" ? "golden" : "dead"} /> : <NotFound />;
       break;
     case "crosses":
-      view = <Crosses />;
+      view = <Crosses initial={arg === "golden" ? "golden" : "dead"} />;
       break;
     case "ranking":
       view = <Ranking />;

@@ -32,7 +32,7 @@ const sections = [
     ["themes", "tag", "テーマ"],
     ["movers", "pulse", "動いた銘柄"],
     ["signals", "bolt", "シグナル"],
-    ["crosses", "cross", "デッドクロス"],
+    ["crosses", "cross", "200日線クロス"],
     ["disclosures", "doc", "適時開示"],
   ]],
   ["需給", [

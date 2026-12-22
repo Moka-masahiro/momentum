@@ -648,12 +648,71 @@ def test_sma200_morning_cache_survives_disclosure_refresh_and_expires_by_trading
     assert crosses.detect(later, "close", different)["X"][0]["kind"] == "unavailable"
 
 
+def test_sma200_golden_cross_same_day_matches_all_periods_and_preserves_the_dead_side():
+    idx = pd.bdate_range("2025-01-06", periods=201)
+    codes = ["keep", "new", "recover", "unknown", "suspended", "quiet", "missing", "dead"]
+    am = pd.DataFrame(100., index=idx, columns=codes)
+    am.iloc[100:200] = 99.95  # 全期間で短期線が200日線より低い。従来の前場の保存対象外。
+    am.iloc[50, 6] = np.nan
+    am.iloc[100:200, 7] = 100.05
+    pm = am.copy()
+    am.iloc[-1] = [115., 99.95, 115., np.nan, 115., 99.95, 115., 87.]
+    pm.iloc[-1] = [118., 118., 99.95, 118., np.nan, 99.95, 118., 84.]
+    assert not crosses.detect(crosses.averages(am.iloc[:-1]), "am", direction="golden")
+    first, last = crosses.averages(am), crosses.averages(pm)
+    saved = crosses.morning_history(first, "am")
+    candidates = crosses.detect(first, "am", saved, direction="golden")
+    assert set(candidates) == {"keep", "recover", "suspended"}
+    assert all(h["kind"] == "candidate" and h["provisional"] for row in candidates.values() for h in row)
+    result = crosses.detect(last, "close", saved, direction="golden")
+    assert result == crosses.detect(last, "flash", saved, direction="golden")
+    expected = {"keep": "continued", "new": "new", "recover": "resolved", "unknown": "unavailable"}
+    assert result.keys() == expected.keys()
+    for code, kind in expected.items():
+        assert [h["period"] for h in result[code]] == list(crosses.PERIODS)
+        for h in result[code]:
+            assert h["kind"] == kind and not h["provisional"]
+            assert h["short"][-2] < h["long"][-2]
+            assert (h["short"][-1] > h["long"][-1]) == (kind != "resolved")
+            assert (h["morning"] is None) == (kind == "unavailable")
+    dead = crosses.detect(last, "close", saved)
+    assert set(dead) == {"dead"} and all(h["kind"] == "continued" for h in dead["dead"])
+    # 旧形式の前場保存分に上抜けの銘柄が含まれない場合は後場の新規と推測しない。
+    old = {day: {period: {"dead": pairs["dead"]} for period, pairs in data.items()}
+           for day, data in saved.items()}
+    legacy = crosses.detect(last, "close", old, direction="golden")
+    assert set(legacy) == {"keep", "new", "unknown"}
+    assert all(h["kind"] == "unavailable" for row in legacy.values() for h in row)
+
+
+def test_sma200_golden_cross_handles_equality_reversal_and_lookback():
+    idx = pd.bdate_range("2025-01-06", periods=206)
+    am = pd.DataFrame(100., index=idx[:201], columns=["equal", "reverse", "stay", "flat"])
+    am.iloc[-1] = [110., 110., 110., 100.]
+    close = am.reindex(idx)
+    close.iloc[200:] = [100., 95., 110., 100.]
+    saved = crosses.morning_history(crosses.averages(am), "am")
+    last = crosses.averages(close.iloc[:-1])
+    golden = crosses.detect(last, "close", saved, direction="golden")
+    assert set(golden) == {"equal", "reverse", "stay"}
+    for code, hits in golden.items():
+        assert len(hits) == 5
+        assert all(h["age"] == 4 and h["kind"] == ("continued" if code == "stay" else "resolved")
+                   for h in hits)
+    # 前日同値から前場上抜け→大引け下抜け。同一銘柄・同一期間でも方向別に判定。
+    dead = crosses.detect(last, "close", saved)
+    assert set(dead) == {"reverse"} and all(h["kind"] == "new" for h in dead["reverse"])
+    assert not crosses.detect(crosses.averages(close), "close", saved, direction="golden")
+
+
 def test_sma200_export_keeps_list_and_detail_in_sync():
     # 表示日数（250日）より前の履歴も計算に使う。低位株も対象にする。
     close, turnover, _, _ = _theme_panel()
     close.iloc[:, 0] = 80.
     close.iloc[-1, 0] = 79.
     close.iloc[-1, 1] = np.nan
+    close.iloc[:, 2] = 80.
+    close.iloc[-1, 2] = 81.
     master = pd.DataFrame({"name": close.columns, "market": "プライム", "segment": "プライム",
                            "sector33": "業種A"}, index=close.columns)
     panel = data.Panel(close, close, close, close, turnover / close, master)
@@ -671,6 +730,10 @@ def test_sma200_export_keeps_list_and_detail_in_sync():
         assert h["short"] == detail["cross_chart"][str(h["period"])]
         assert h["long"] == detail["cross_chart"]["200"]
     assert docs["stocks/2001"]["cross_chart"]["200"] == []
+    up = next(r for r in rows if r["code"] == "2002")
+    assert up["crosses"] == detail["golden_crosses"] == []
+    assert up["golden_crosses"] == docs["stocks/2002"]["golden_crosses"]
+    assert [h["period"] for h in up["golden_crosses"]] == list(crosses.PERIODS)
     assert len(detail["chart"]["ma25"]) == len(detail["chart"]["ma75"]) == export.CHART_DAYS
 
 

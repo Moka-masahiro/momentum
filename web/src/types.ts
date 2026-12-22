@@ -14,6 +14,7 @@ export interface Series {
 }
 
 export type CrossPeriod = 100 | 75 | 50 | 25 | 5;
+export type CrossSide = "golden" | "dead";
 export type CrossKind = "candidate" | "continued" | "new" | "resolved" | "unavailable";
 export interface MaCross {
   kind?: CrossKind;
@@ -52,7 +53,8 @@ export interface StockRow {
   traded_today: boolean;
   last_date: string | null;
   signals_today: string[];
-  crosses?: MaCross[]; // 古いデータは未集計、空配列は該当なし
+  crosses?: MaCross[]; // 下抜け。旧画面でも読めるよう上抜けは別列にする
+  golden_crosses?: MaCross[]; // 上抜け。未集計の古いデータでは列がなく、該当なしは空配列
   base?: boolean;       // 終値100円以上（ランキングの母集団）
   t?: number | null;    // モメンタム度の元になる合成z値（同点のときの並び順に使う）
   missing?: boolean;

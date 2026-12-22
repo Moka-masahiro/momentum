@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { crossKind, crossLabels, periods, type CrossResult } from "../crosses";
+import { crossInfo, crossKind, crossLabels, periods, stockCross, type CrossResult } from "../crosses";
 import { mdDate, num, signed } from "../format";
-import type { CrossPeriod, StockDetail } from "../types";
+import type { CrossPeriod, CrossSide, StockDetail } from "../types";
 import { Card, SESSION_LABEL } from "./ui";
 
 export function Periods({ period, select, groups }: {
@@ -53,12 +53,14 @@ export function CrossPlot({ short, long, dates }: { short: number[]; long: numbe
   );
 }
 
-export function StockCross({ stock, initial }: { stock: StockDetail; initial: CrossPeriod }) {
+export function StockCross({ stock, initial, side }: { stock: StockDetail; initial: CrossPeriod; side?: CrossSide }) {
   const [period, setPeriod] = useState(initial);
   const [showMorning, setShowMorning] = useState(false);
   const { chart, session } = stock;
   if (!stock.cross_chart) return null;
-  const hit = stock.crosses?.find(h => h.period === period);
+  const selected = stockCross(stock, period, period === initial ? side : undefined);
+  const hit = selected?.hit;
+  const { name, move, icon, verb } = crossInfo[selected?.side ?? side ?? "dead"];
   const end = chart.dates.length - (hit?.age ?? 0);
   const finalShort = hit?.short ?? stock.cross_chart[period];
   const finalLong = hit?.long ?? stock.cross_chart[200];
@@ -80,11 +82,11 @@ export function StockCross({ stock, initial }: { stock: StockDetail; initial: Cr
   const date = mdDate(dates[last]);
   const partial = session === "am" || session === "intraday";
   const kind = hit && crossKind(hit);
-  const status = am ? (kind === "new" ? "前場は下抜けなし" : "前場の候補")
-    : kind === "resolved" ? "下抜け解消" : hit ? `デッドクロス${hit.provisional ? "候補" : ""}` : "下抜けなし";
+  const status = am ? (kind === "new" ? `前場は${move}なし` : `前場の${move}候補`)
+    : kind === "resolved" ? `${move}解消` : hit ? `${name}${hit.provisional ? "候補" : ""}` : "交差なし";
   const time = morning ? (am ? "前場引け" : "大引け") : date;
   return (
-    <Card className="cross-detail" title="200日線との比較" icon="cross"
+    <Card className="cross-detail" title="200日線との比較" icon={icon}
       aside={hit && hit.age > 0 ? "直近5営業日の判定" : SESSION_LABEL[session ?? "close"]}>
       <Periods period={period} select={n => { setPeriod(n); setShowMorning(false); }} />
       {last < 1 ? <p className="note mt-3">判定には直近201営業日分の連続した株価が必要です。</p> : (
@@ -116,8 +118,8 @@ export function StockCross({ stock, initial }: { stock: StockDetail; initial: Cr
             </tbody>
           </table>
           {morning && <p className="note mt-2">上のボタンは{period}日線と200日線の差です。タップするとグラフと表の時点が切り替わります。</p>}
-          {kind === "candidate" && <p className="note mt-2">{period}日線が200日線を下回っています。大引け後に再判定します。</p>}
-          {kind === "unavailable" && <p className="note mt-2">前場データがないため、{date}の大引けでの下抜けを表示しています。</p>}
+          {kind === "candidate" && <p className="note mt-2">{period}日線が200日線を{verb}っています。大引け後に再判定します。</p>}
+          {kind === "unavailable" && <p className="note mt-2">前場データがないため、{date}の大引けでの{move}を表示しています。</p>}
           {!hit && partial && <p className="note mt-3">当日分は途中経過です。</p>}
         </>
       )}

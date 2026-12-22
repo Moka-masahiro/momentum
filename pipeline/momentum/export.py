@@ -38,7 +38,7 @@ LATEST_COLUMNS = (
     "score", "rank", "score_d1", "score_d5", "score_d20", "position", "turnover20",
     "liquid", "base", "traded_today", "last_date", "signals_today", "t",
     "why", "why_text", "idio", "vr", "disc", "disc_text", "std_ratio", "disc_new", "disc_new_text", "theme", "theme_flow",
-    "prev_rank", "prev_position", "rsi", "turnover_today", "crosses",
+    "prev_rank", "prev_position", "rsi", "turnover_today", "crosses", "golden_crosses",
 )
 # 開示の一覧の列（reasons.compute の feed）。pending が next / pm のものは、まだ値動きに効いていない。
 # late は新着（株価を取得したあとで、開示だけ取り直して見つかったもの）
@@ -70,7 +70,8 @@ def _series(s: pd.Series, nd: int = 1) -> dict:
     return {"dates": [d.strftime("%Y-%m-%d") for d in s.index], "values": [_r(x, nd) for x in s]}
 
 
-def row(code: str, r: pd.Series, theme: tuple | None = None, cross_events: list[dict] | None = None) -> dict:
+def row(code: str, r: pd.Series, theme: tuple | None = None, cross_events: list[dict] | None = None,
+        golden_events: list[dict] | None = None) -> dict:
     sigs = r.get("signals_today")
     return {
         "code": code,
@@ -94,7 +95,9 @@ def row(code: str, r: pd.Series, theme: tuple | None = None, cross_events: list[
         "traded_today": bool(r["traded_today"]),
         "last_date": r["last_date"],
         "signals_today": sigs if isinstance(sigs, list) else [],
+        # 旧画面は crosses の全件を下抜けとして扱うため、上抜けは別列で配布する。
         "crosses": cross_events or [],
+        "golden_crosses": golden_events or [],
         "t": _r(r["t"], 3),
         # 値動きの理由（目立って動いた日だけ。reasons.py）
         "why": _str(r.get("why")),
@@ -122,8 +125,9 @@ def documents(st: State, *, lines: dict[int, pd.DataFrame] | None = None,
     tag = thm.hot_tag(st.themes) if st.themes else {}
     if lines is None:
         lines = crosses.averages(st.panel.close)
-    hits = crosses.detect(lines, st.session, mornings)
-    rows = {code: row(code, r, tag.get(code), hits.get(code)) for code, r in latest.iterrows()}
+    dead = crosses.detect(lines, st.session, mornings)
+    golden = crosses.detect(lines, st.session, mornings, direction="golden")
+    rows = {code: row(code, r, tag.get(code), dead.get(code), golden.get(code)) for code, r in latest.iterrows()}
     market = _market(st)
     hist = margin_wide(st.margin_history, list(st.panel.codes))
     margin = _margin(st, hist)

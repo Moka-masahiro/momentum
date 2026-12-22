@@ -1,15 +1,37 @@
 /* 200日線との交差。短期線は緑、200日線は金で全画面を統一。 */
+.cross-link, .cross-sides button, .why-dead {
+  --side-ink: var(--accent); --side-fill: #153a43; --side-line: #27515d;
+}
+.cross-link[data-side="golden"], .cross-sides button[data-side="golden"], .why-golden {
+  --side-ink: var(--gold); --side-fill: #403525; --side-line: #645039;
+}
+.why-golden, .why-dead {
+  color: var(--side-ink); background: var(--side-fill); border-color: var(--side-line);
+}
 .cross-link {
   display: flex; align-items: center; gap: 9px; width: 100%;
-  background: linear-gradient(105deg, #153a43, #192b40); border: 1px solid #27515d;
+  background: linear-gradient(105deg, var(--side-fill), #192b40); border: 1px solid var(--side-line);
   padding: 9px 11px; border-radius: 12px; margin-top: 8px;
-  font-size: 13px; text-align: left; color: var(--accent);
+  font-size: 13px; text-align: left; color: var(--side-ink);
 }
 .cross-link > span:first-of-type { margin-right: auto; color: var(--text-1); font-weight: 700; font-size: 14px; }
 .cross-link small { display: block; font-weight: 500; font-size: 11px; color: var(--text-2); }
 .cross-link > span:last-of-type { white-space: nowrap; }
 .cross-link b { font-size: 21px; }
 .cross-link svg, .cross-watch svg { flex-shrink: 0; }
+.cross-sides {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px;
+  background: var(--surface-1); padding: 4px; border: 1px solid var(--line); border-radius: 15px;
+}
+.cross-sides button {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 14px; font-weight: 650; color: var(--text-2); min-height: 44px;
+  border-radius: 11px; border: 1px solid transparent;
+}
+.cross-sides button[aria-pressed=true] {
+  background: var(--side-fill); border-color: var(--side-ink); color: var(--side-ink);
+}
+.cross-sides button[aria-pressed=false] svg { opacity: .65; }
 
 .cross-filters, .cross-detail {
   background: radial-gradient(ellipse at 96% 0, #163943, transparent 70%), var(--surface-1);
@@ -77,6 +99,8 @@
 .cross-table :is(th, td) { padding: 7px 0; }
 .cross-table td:last-child { font-weight: 700; }
 @media (max-width: 375px) {
+  .cross-sides button { font-size: 13px; gap: 4px; }
+  .cross-sides button svg { width: 18px; }
   .cross-link { gap: 6px; padding: 8px; font-size: 12px; }
   .cross-link > span:first-of-type { font-size: 13px; }
   .cross-link > svg:first-child { width: 21px; }

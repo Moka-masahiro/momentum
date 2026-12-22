@@ -1,7 +1,7 @@
 // 注目銘柄・絞り込み・業種別集計・銘柄比較の境界条件（合成データのみ）
 import assert from "node:assert/strict";
 import { changes, groupHighlights } from "./highlights.ts";
-import { crossKind, groupCrosses, periods } from "./crosses.ts";
+import { crossKind, groupCrosses, periods, stockCross } from "./crosses.ts";
 import { defaults, invalidCriteria, screenStocks } from "./screening.ts";
 import { sectorStats, tileRows } from "./sectors.ts";
 import { relativePrices, validSelection } from "./comparison.ts";
@@ -124,4 +124,32 @@ assert.deepEqual(changes(evening[1]), ["100日線 前場の下抜け解消"]);
 assert.deepEqual(changes(evening[0]), ["100日線 前場の下抜け解消", "5日線 デッドクロス継続"]);
 assert.equal(crossKind(hit(5, 0)), "candidate");
 assert.equal(crossKind(hit(5, 2)), "unavailable");
-console.log("注目銘柄・スクリーニング・業種マップ・銘柄比較・200日線デッドクロス OK");
+
+// 上抜けと下抜けを別集計する。旧データ・複数の線・同じ線の反転・期間を指定した詳細表示。
+const up = { ...hit(100, 0), short: [9, 11] };
+const flip = row("1001", { crosses: [cleared], golden_crosses: [{ ...up, kind: "new", provisional: false }] });
+const golden = row("1002", { golden_crosses: [up, { ...up, period: 75 }, hit(100, 4)] });
+const both = row("1003", { crosses: [continued], golden_crosses: [cleared, { ...continued, period: 25 }] });
+const goldOnly = row("1004", { golden_crosses: [cleared] });
+const reversed = row("1005", { crosses: [hit(5, 0)], golden_crosses: [hit(5, 3)] });
+const mixed = [flip, golden, both, goldOnly, reversed, past, row("1006")];
+const rises = groupCrosses(mixed, [golden, reversed], 1, false, "golden");
+assert.deepEqual([rises.total, rises.active, rises.resolved], [4, 3, 2]);
+assert.deepEqual(periods.map(n => rises.groups[n].length), [4, 1, 0, 1, 0]);
+assert.equal(rises.groups[100][0].row, golden);
+assert.equal(groupCrosses(mixed, [golden, reversed], 5, true, "golden").total, 2);
+assert.equal(groupCrosses(mixed, [golden, reversed], 1, true, "golden").total, 1);
+assert.equal(groupCrosses(sample, [past], 5, false, "golden").total, 0);
+assert.equal(groupCrosses(mixed, [], 1, false, "dead").total, 3);
+assert.deepEqual(changes(flip), ["100日線 後場にゴールデンクロス", "100日線 前場の下抜け解消"]);
+assert.deepEqual(changes(golden), ["100日線 ゴールデンクロス候補", "75日線 ゴールデンクロス候補"]);
+assert.deepEqual(changes(both), ["100日線 前場の上抜け解消", "25日線 ゴールデンクロス継続", "5日線 デッドクロス継続"]);
+assert.deepEqual(codes(groupHighlights(mixed, [golden, both, goldOnly]).watch), ["1002", "1003", "1004"]);
+assert.equal(stockCross(flip)?.side, "golden");
+assert.equal(stockCross(flip, 100, "dead")?.hit.kind, "resolved");
+assert.equal(stockCross(golden)?.hit.period, 100);
+assert.equal(stockCross(both)?.hit.period, 25);
+assert.equal(stockCross(reversed, 5)?.side, "dead");
+assert.equal(stockCross(reversed, 5, "golden")?.hit.age, 3);
+assert.equal(stockCross(past, 25, "golden"), undefined);
+console.log("注目銘柄・スクリーニング・業種マップ・銘柄比較・200日線ゴールデンクロス／デッドクロス OK");
