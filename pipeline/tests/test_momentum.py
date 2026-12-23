@@ -626,6 +626,49 @@ def test_nikkei_eps_holds_verified_value_and_never_uses_a_morning_price():
             assert nikkei_eps.update(cache, b"x"*32, idx, "2026-12-22", "close", refresh=True) is None
 
 
+def test_nikkei_eps_fills_only_the_missing_previous_close_and_labels_gaps():
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    key = bytes(range(32))
+    # 12/22の取引中。12/21だけが日足から欠けている。
+    idx = pd.Series([59900., 61234.], index=pd.to_datetime(["2026-12-18", "2026-12-22"]))
+    with TemporaryDirectory() as directory, patch.object(nikkei_eps, "public_page", return_value=_eps_page()):
+        path = Path(directory) / "cache.bin"
+        with patch.object(nikkei_eps, "_previous_close", side_effect=TimeoutError):
+            old = nikkei_eps.update(path, key, idx, "2026-12-22", "am", refresh=True)
+            assert old["date"] == "2026-12-18" and old["previous"]
+        with patch.object(nikkei_eps, "_previous_close", return_value=60000.) as fallback:
+            q = nikkei_eps.update(path, key, idx, "2026-12-22", "intraday", refresh=True)
+            assert q["date"] == "2026-12-21" and q["change"] == -20.13 and not q["previous"]
+            assert nikkei_eps.update(path, key, idx, "2026-12-22", "am", refresh=True) == q
+            assert nikkei_eps.update(path, key, idx, "2026-12-22", "flash", refresh=False) == {**q, "previous": True}
+            fallback.assert_called_once_with("2026-12-22")
+        with patch.object(nikkei_eps, "_previous_close", return_value=61234.):
+            assert nikkei_eps.update(path.with_name("bad.bin"), key, idx, "2026-12-22", "am", refresh=True) is None
+
+
+def test_nikkei_eps_prior_close_requires_a_matching_single_day_chart():
+    from unittest.mock import patch
+    with patch("yfinance.Ticker") as ticker:
+        t = ticker.return_value
+        day = pd.DataFrame({"Close": [61234.]}, index=pd.DatetimeIndex(["2026-12-22"], tz="Asia/Tokyo"))
+        t.history.return_value = day
+        good = {"symbol": "^N225", "exchangeTimezoneName": "Asia/Tokyo",
+                "dataGranularity": "1d", "chartPreviousClose": 60000.}
+        t.history_metadata = good
+        assert nikkei_eps._previous_close("2026-12-22") == 60000.
+        assert t.history.call_args.kwargs["period"] == "1d"
+        for stamp, change in [("2026-12-21", {}), ("2026-12-22", {"symbol": "^TOPX"}),
+                              ("2026-12-22", {"chartPreviousClose": float("nan")}),
+                              ("2026-12-22", {"dataGranularity": "1mo"})]:
+            t.history_metadata = {**good, **change}
+            try:
+                nikkei_eps._previous_close(stamp)
+                assert False
+            except ValueError:
+                pass
+
+
 def test_sma200_dead_cross_only_on_the_day_and_ordered():
     # 200日線が初めて計算できた日には前日比較できない。翌日、全短期線が下抜ける。
     idx = pd.bdate_range("2025-01-06", periods=201)

@@ -111,29 +111,51 @@ def parse_page(html: bytes | str, closes: dict[str, float]) -> dict | None:
     return {"date": day.isoformat(), **current, "change": change}
 
 
+def _previous_close(as_of: str) -> float:
+    """日足で前営業日が欠落した場合に限り、当日1日分のチャートの前日終値を確認する。"""
+    import yfinance as yf
+
+    ticker = yf.Ticker("^N225")
+    day = ticker.history(period="1d", interval="1d", auto_adjust=False, timeout=6)
+    if len(day) != 1 or day.index[0].tz_convert("Asia/Tokyo").date().isoformat() != as_of:
+        raise ValueError("1日分のチャートの日付が不一致")
+    meta = ticker.history_metadata
+    if (meta.get("symbol") != "^N225" or meta.get("exchangeTimezoneName") != "Asia/Tokyo"
+            or meta.get("dataGranularity") != "1d"):
+        raise ValueError("日経平均の1日分のチャートを確認できません")
+    close = float(meta["chartPreviousClose"])
+    if not math.isfinite(close) or close <= 0:
+        raise ValueError("前日終値が不正")
+    return close
+
+
 def update(path: Path, key: bytes, index, as_of: str, session: str, *, refresh: bool) -> dict | None:
     """前場・取引中の値は除外。更新できなければ暗号化して残した前回値を日付つきで返す。"""
     if index is None or index.empty:
         return None
-    final = index.dropna()
-    if session in ("am", "intraday"):
-        final = final[final.index.strftime("%Y-%m-%d") < as_of]
-    closes = {d.strftime("%Y-%m-%d"): float(v) for d, v in final.tail(32).items()
-              if math.isfinite(v) and v > 0 and d.strftime("%Y-%m-%d") <= as_of}
-    if not closes:
-        return None
+    prior = market_days.previous_trading_day(date.fromisoformat(as_of)).isoformat()
+    target = prior if session in ("am", "intraday") else as_of
+    final = index[index.index.strftime("%Y-%m-%d") <= target].dropna()
+    closes = {d.strftime("%Y-%m-%d"): float(v) for d, v in final.tail(32).items() if math.isfinite(v) and v > 0}
     cached = None
     if path.is_file():
         try:
             old = secure.open_sealed(path.read_bytes(), key)
+            # 昨日すでに照合済みなら、今日の日足に抜けがあっても速報でその値を使える。
+            if old["date"] == prior and prior not in closes:
+                closes[prior] = old["close"]
             if old["date"] in closes and abs(old["close"] - closes[old["date"]]) <= .01:
                 cached = old
         except Exception:
             log.warning("前回の日経平均EPSを読み込めません")
-    last_day = max(closes)
-    if refresh and (not cached or cached["date"] < last_day):
+    if refresh and prior not in closes and (not cached or cached["date"] < target):
         try:
-            recent = dict(list(closes.items())[-3:])
+            closes[prior] = _previous_close(as_of)
+        except Exception as exc:
+            log.warning("日経平均の前日終値を補完できません（%s）", type(exc).__name__)
+    if refresh and closes and (not cached or cached["date"] < max(closes)):
+        try:
+            recent = {day: closes[day] for day in sorted(closes)[-3:]}
             fresh = parse_page(public_page(), recent)
             if fresh and (not cached or fresh["date"] > cached["date"]):
                 cached = fresh
@@ -146,4 +168,4 @@ def update(path: Path, key: bytes, index, as_of: str, session: str, *, refresh: 
                 log.warning("投資の森の表と確定終値を照合できません")
         except Exception as exc:
             log.warning("日経平均EPSの更新を見送ります（%s）", type(exc).__name__)
-    return {**cached, "previous": cached["date"] < last_day} if cached else None
+    return {**cached, "previous": cached["date"] < target} if cached else None

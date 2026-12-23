@@ -372,6 +372,13 @@ def main() -> int:
         if flag_rec:
             status["flag_history"] = flag_rec
         status["vix"] = vix_note
+    if args.eps_cache:
+        # 画面が読む暗号化ファイルから照合し、実行記録には基準日だけを残す。
+        published = secure.open_sealed((out / "home.bin").read_bytes(), key).get("nikkei_eps")
+        if published != st.nikkei_eps:
+            logger.error("配信用の予想EPSが計算結果と異なります。公開しません")
+            return 1
+        status["nikkei_eps_as_of"] = published["date"] if published else None
     if fetched_blob and extras_blob:
         # 残した取得結果の名前（Actions のキャッシュに置くときの名前）を実行記録に書く。
         # should_build.py は、これがある大引けのデータにだけ開示だけの更新を行う
