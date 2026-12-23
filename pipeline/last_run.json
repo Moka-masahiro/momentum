@@ -1,5 +1,5 @@
 {
- "built": "2026-12-23 17:24",
+ "built": "2026-12-23 19:26",
  "as_of": "2026-12-23",
  "session": "close",
  "stocks_listed": 3701,
@@ -8,7 +8,7 @@
  "adjustments": 2,
  "files": 3712,
  "size_mb": 33.7,
- "elapsed_sec": 338.6,
+ "elapsed_sec": 312.9,
  "reasons": {
   "disclosures": 4237,
   "disclosure_days_failed": 0,
@@ -19,16 +19,14 @@
   "unchecked": 0
  },
  "margin_history": {
-  "saved": [
-   "2026-12-22"
-  ],
+  "saved": [],
   "failed": {},
   "days": 39,
   "first": "2026-10-27",
   "last": "2026-12-22"
  },
  "disclosure_history": {
-  "saved": 1,
+  "saved": 0,
   "backfilled": 0,
   "failed": [],
   "days": 772,
@@ -38,9 +36,7 @@
   "elapsed_sec": 0.0
  },
  "short_history": {
-  "saved": [
-   "2026-12-23"
-  ],
+  "saved": [],
   "failed": {},
   "days": 17,
   "months": 11,
@@ -48,29 +44,19 @@
   "last": "2026-12-23"
  },
  "short_positions": {
-  "saved": [
-   "2026-12-23"
-  ],
+  "saved": [],
   "failed": {},
   "days": 17,
   "first": "2026-12-01",
   "last": "2026-12-23"
  },
  "flag_history": {
-  "saved": [
-   "2026-12-22"
-  ],
+  "saved": [],
   "days": 12,
   "first": "2026-12-07",
   "last": "2026-12-22"
  },
  "vix": "2026-12-21",
  "nikkei_eps_as_of": "2026-12-22",
- "kept": "kept-2026-12-23-17-24",
- "refreshed": {
-  "at": "2026-12-23 18:50",
-  "latest": "2026-12-23 18:30",
-  "new": 8,
-  "elapsed_sec": 65.1
- }
+ "kept": "kept-2026-12-23-19-26"
 }
