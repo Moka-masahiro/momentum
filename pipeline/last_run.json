@@ -10,7 +10,7 @@
  "size_mb": 33.7,
  "elapsed_sec": 338.6,
  "reasons": {
-  "disclosures": 4234,
+  "disclosures": 4237,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -68,9 +68,9 @@
  "nikkei_eps_as_of": "2026-12-22",
  "kept": "kept-2026-12-23-17-24",
  "refreshed": {
-  "at": "2026-12-23 18:12",
-  "latest": "2026-12-23 18:00",
-  "new": 5,
-  "elapsed_sec": 82.6
+  "at": "2026-12-23 18:50",
+  "latest": "2026-12-23 18:30",
+  "new": 8,
+  "elapsed_sec": 65.1
  }
 }
