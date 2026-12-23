@@ -1,6 +1,6 @@
 // PER の計算と EPS の入力の読み取り（Node 22.18 以降 / 24 でそのまま動く: node web/src/eps.test.ts）
 import assert from "node:assert/strict";
-import { daysSince, parseEps, perLevels, perSteps, todayJst } from "./eps.ts";
+import { daysSince, parseEps, parseEpsRow, perLevels, perSteps, todayJst } from "./eps.ts";
 
 // 答え合わせ: EPS 3,912.15・日経平均 60,012.33 → PER 15.34、14倍は約 54,770、16倍は約 62,594
 const p = perLevels(60012.33, 3912.15);
@@ -34,4 +34,19 @@ assert.equal(todayJst(new Date("2026-12-08T15:00:00Z")), "2026-12-09");
 assert.equal(daysSince("2026-11-24", new Date("2026-12-08T03:00:00Z")), 14);
 assert.equal(daysSince("2026-12-08", new Date("2026-12-08T03:00:00Z")), 0);
 
+const sample = "2026-12-21 60,000.00 +100.00 2,000 15.00 1.80 4,000.00 33,333.33 6.67";
+const asOf = "2026-12-22";
+assert.deepEqual(parseEpsRow(sample, asOf), { date: "2026-12-21", value: 4000, table: true });
+assert.equal(parseEpsRow(sample.replace(/ /g, "\t").replace("15.00", "１５．００"), asOf)?.value, 4000);
+for (const invalid of [sample + "\n" + sample, sample.replace("15.00", "0"), sample.replace("4,000.00", "4,050.00"),
+  sample.replace("2026-12-21", "2026-12-23"), sample.replace("2026-12-21", "2026-02-30"), "60,000 15 4000"]) {
+  assert.equal(parseEpsRow(invalid, asOf), null);
+}
+const mori = "12/21\t60,000.00\t100.00\t15.00\t1.80\t4,000.00\t33,333.33";
+assert.deepEqual(parseEpsRow(mori, asOf), { date: "2026-12-21", value: 4000, table: true });
+assert.equal(parseEpsRow(mori, "2027-01-04")?.date, "2026-12-21");
+assert.equal(parseEpsRow(mori.replace("12/21", "12/23"), asOf), null);
+assert.equal(parseEpsRow(mori.replace("15.00", "15.01"), asOf), null);
+assert.equal(parseEpsRow(mori + "\n" + mori, asOf), null);
+assert.equal(parseEpsRow(mori.replace("12/21", "02/30"), "2027-03-01"), null);
 console.log("ok   eps.test.ts");

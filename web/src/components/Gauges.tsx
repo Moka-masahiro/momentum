@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Card } from "./ui";
 import Spark from "./Spark";
 import { histSpan, mdDate, num, signed, slashDate } from "../format";
-import { STALE_DAYS, daysSince, loadEps, onEpsChange, parseEps, perLevels, perSteps, saveEps, todayJst } from "../eps";
+import { STALE_DAYS, daysSince, loadEps, manualSelected, onEpsChange, parseEps, parseEpsRow, perLevels, perSteps, saveEps, setManualSelected, todayJst, type Eps } from "../eps";
 import { BAND_LABEL, dayText, isShortSpan, positionSentence, shareText, spanOfDays } from "../temperature";
 import type { Home as HomeData, ShortSelling, TempEpisode, TempPosition, VixCross, VixStates } from "../types";
 
@@ -301,22 +301,49 @@ function useEps() {
 }
 
 export function PerCard({ data }: { data: HomeData }) {
-  const eps = useEps();
+  const saved = useEps();
+  const [manual, setManual] = useState(manualSelected);
   const [editing, setEditing] = useState(false);
   const nk = data.market.nikkei;
-  const am = data.session === "am";
+  const partial = nk?.date === data.as_of && (data.session === "am" || data.session === "intraday");
+  const sessionLabel = partial ? (data.session === "am" ? "前場" : "取引中") : "終値";
+  const auto = data.nikkei_eps;
+  const usingAuto = !!auto && !(manual && saved);
+  const eps = usingAuto ? auto : saved;
+  const selectManual = (value: boolean) => {
+    setManualSelected(value);
+    setManual(value);
+  };
   const levels = eps && nk?.close ? perLevels(nk.close, eps.value) : null;
   const age = eps ? daysSince(eps.date) : 0;
   const stale = age > STALE_DAYS;
   return (
     <Card icon="scale" title="日経平均の PER 14〜16倍の水準" guide="per-home"
-      sub="予想 EPS（1株あたり利益）を自分で入力して計算します。入力はこの端末の中にだけ保存されます">
+      sub={auto ? undefined : "自動取得したEPSがないため、この端末の入力値を使います。"}>
       {!eps || editing ? (
-        <EpsForm initial={eps?.value} onDone={() => setEditing(false)} canCancel={!!eps} />
+        <EpsForm initial={saved} onDone={changed => {
+          if (changed && auto) selectManual(true);
+          setEditing(false);
+        }} canCancel={!!eps} />
       ) : !levels ? (
         <p className="note">日経平均の値を取得できなかったため、計算できません。</p>
       ) : (
         <>
+          <div className="eps-summary">
+            <div className="flex items-center justify-between gap-2">
+              <b className="text-[13px]">予想EPS</b>
+              <span className="chip chip-up">{usingAuto ? auto.previous ? "前回値" : "自動" : eps.table ? "表から入力" : "手入力"}</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-3 num">
+              <b className="text-[27px]">{num(eps.value, 2)}<span className="t-2 text-sm ml-1">円</span></b>
+              {usingAuto && auto.change != null && <span className="text-[13px] t-2">前日比 <b className={auto.change < 0 ? "t-down" : auto.change > 0 ? "t-up" : ""}>{signed(auto.change, 2)}円</b></span>}
+            </div>
+            <p className="text-[12px] t-2">{slashDate(eps.date)}{usingAuto || eps.table ? " 時点" : " に入力"}
+              {usingAuto && <> · <a href="https://nikkeiyosoku.com/nikkeiper/" target="_blank" rel="noreferrer" className="underline">投資の森</a></>}
+            </p>
+            {usingAuto && auto.previous && <p className="note mt-1">最新の終値に対応するEPSを確認できなかったため、前回のEPSで計算しています。</p>}
+            {stale && <p className="note t-warn mt-1">EPSの日付から {age} 日経過しています。最新の値をご確認ください。</p>}
+          </div>
           <div className="flex items-end justify-between gap-3">
             <div>
               <div className="note !text-[11px]">いまの PER</div>
@@ -325,8 +352,8 @@ export function PerCard({ data }: { data: HomeData }) {
               </div>
             </div>
             <div className="text-right">
-              <div className="note !text-[11px]">日経平均（{mdDate(nk!.date)}{am ? " 前場" : " 終値"}）</div>
-              <div className="text-[17px] font-bold num">{num(nk!.close, 0)}</div>
+              <div className="note !text-[11px]">日経平均（{mdDate(nk!.date)} {sessionLabel}）</div>
+              <div className="text-[17px] font-bold num">{num(nk!.close, 2)}</div>
             </div>
           </div>
           <PerBand position={levels.position} />
@@ -338,15 +365,13 @@ export function PerCard({ data }: { data: HomeData }) {
                 ? `日経平均は16倍の水準より ${num(nk!.close! - levels.high, 0)} 円上にあります。`
                 : `日経平均は14倍と16倍の間にあり、14倍の水準から ${num(nk!.close! - levels.low, 0)} 円、16倍の水準まで ${num(levels.high - nk!.close!, 0)} 円です。`}
           </p>
-          <div className="tile mt-2 flex items-center justify-between gap-2">
-            <div className="text-[12px] leading-snug">
-              <span className="t-2">予想 EPS </span><b className="num">{num(eps.value, 2)}</b>
-              <span className="t-2"> 円（{mdDate(eps.date)} に入力）</span>
-              {stale && <div className="t-warn">入力から {age} 日たっています。最新の値に入れ直してください。</div>}
-            </div>
-            <button className="btn-ghost !h-9 !text-[13px] shrink-0" onClick={() => setEditing(true)}>入れ直す</button>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {auto && saved && <button className="btn-ghost flex-1 !text-[13px]" onClick={() => selectManual(usingAuto)}>
+              {usingAuto ? "保存値を使う" : "自動に戻す"}
+            </button>}
+            <button className="btn-ghost flex-1 !text-[13px]" onClick={() => setEditing(true)}>{usingAuto ? "手入力・貼り付け" : "入れ直す"}</button>
           </div>
-          {am && <p className="note mt-1.5">前場の引け後の更新なので、日経平均は前場の値です。</p>}
+          {partial && <p className="note mt-1.5">日経平均は{sessionLabel}の値です。{usingAuto && !auto.previous && "EPSは直近の確定終値で照合しています。"}</p>}
         </>
       )}
     </Card>
@@ -368,10 +393,13 @@ function PerTable({ close, eps, per }: { close: number; eps: number; per: number
     <tr key={s.per} style={{ borderTop: "1px solid var(--grid)" }}>
       <td className="py-1.5 pl-1.5">{num(s.per, 1)}倍</td>
       <td className="text-right font-bold num">{num(s.level, 0)}</td>
-      <td className="text-right pr-1.5 num t-2">{signed(s.diff, 0)}</td>
+      <td className="text-right pr-1.5 num t-2">{Math.abs(s.diff) < 0.5 ? "0" : signed(s.diff, 0)}</td>
     </tr>
   ));
-  rows.splice(at, 0, now);
+  // EPS の端数で水準が数銭ずれても、表示上同じ行は「いま」にまとめる。
+  const same = steps.findIndex(s => Math.round(s.level) === Math.round(close) && num(s.per, 2) === num(per, 2));
+  if (same >= 0) rows.splice(same, 1, now);
+  else rows.splice(at, 0, now);
   return (
     <table className="w-full mt-1 text-[13px]" aria-label="PER 0.5倍刻みの日経平均の水準">
       <thead>
@@ -405,15 +433,16 @@ function PerBand({ position }: { position: number }) {
   );
 }
 
-function EpsForm({ initial, onDone, canCancel }: { initial?: number; onDone: () => void; canCancel: boolean }) {
-  const [text, setText] = useState(initial != null ? String(initial) : "");
-  const value = parseEps(text);
+function EpsForm({ initial, onDone, canCancel }: { initial: Eps | null; onDone: (changed: boolean) => void; canCancel: boolean }) {
+  const [text, setText] = useState(initial ? String(initial.value) : "");
+  const [row, setRow] = useState<Eps | null>(initial?.table ? initial : null);
+  const value = row?.value ?? parseEps(text);
   const bad = text.trim() !== "" && value == null;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (value == null) return;
-    saveEps({ value, date: todayJst() });
-    onDone();
+    saveEps(row ?? { value, date: todayJst() });
+    onDone(true);
   };
   return (
     <form onSubmit={submit}>
@@ -426,20 +455,31 @@ function EpsForm({ initial, onDone, canCancel }: { initial?: number; onDone: () 
       <div className="flex gap-2 mt-1">
         <input
           id="eps-input"
+          onPaste={event => {
+            const raw = event.clipboardData.getData("text/plain");
+            if (!/\d{1,2}[-/]\d{1,2}/.test(raw.normalize("NFKC"))) return;
+            event.preventDefault();
+            const match = parseEpsRow(raw);
+            setRow(match);
+            setText(match ? String(match.value) : raw);
+          }}
           className="tile flex-1 min-w-0 text-[17px] t-1 outline-none num"
           inputMode="decimal"
           autoComplete="off"
           placeholder="例: 3912.15"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={e => { setText(e.target.value); setRow(null); }}
         />
         <button className="btn-primary !flex-none px-5" disabled={value == null}>保存</button>
-        {canCancel && <button type="button" className="btn-ghost" onClick={onDone}>やめる</button>}
+        {canCancel && <button type="button" className="btn-ghost" onClick={() => onDone(false)}>やめる</button>}
       </div>
-      {bad && <p className="note t-warn mt-1">数字で入力してください（カンマはあっても構いません）。</p>}
+      {bad && <p role="alert" className="note t-warn mt-1">金額を入力するか、日付から始まる表の1行を貼り付けてください。</p>}
+      {row && <p role="status" className="text-[13px] t-accent mt-2">{slashDate(row.date)} のEPS {num(row.value, 2)}円。日付と金額を確認して保存してください。</p>}
       <p className="note mt-2">
-        値の例: nikkei225jp.com の「加重平均」タブの予想 EPS。アプリからそのサイトには取りに行かないので、見た値をここに入れてください。
-        保存した日も残し、{STALE_DAYS}日を過ぎると古いと表示します。
+        <a href="https://nikkeiyosoku.com/nikkeiper/" rel="noreferrer" target="_blank" className="t-accent underline">投資の森</a>
+        の「日経平均 PER・PBR」か、
+        <a href="https://nikkei225jp.com/data/per.php" rel="noreferrer" target="_blank" className="t-accent underline">日本株225 PER PBR</a>
+        の「加重平均」から1行を貼り付けると、EPSを読み取ります。保存先はこの端末だけです。
       </p>
     </form>
   );

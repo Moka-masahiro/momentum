@@ -16,6 +16,7 @@ import disclosure_history  # noqa: E402
 import fetch  # noqa: E402
 import margin_history  # noqa: E402
 import market_days  # noqa: E402
+import nikkei_eps  # noqa: E402
 import secure  # noqa: E402
 import short_history  # noqa: E402
 import short_positions  # noqa: E402
@@ -546,6 +547,83 @@ def test_should_build_skips_market_holidays():
     assert not auto("2026-10-12 17:17", "2026-10-12 12:01")
     assert not auto("2026-10-12 14:00", "2026-10-09 12:01")   # 時間帯の外では作らない
     assert should_build.decide(at("2026-10-12 14:00"), "2026-10-09 17:25", manual=True)[0]   # 手動はいつでも
+
+
+def _eps_page():
+    return f"""<link rel="canonical" href="{nikkei_eps.PAGE}">
+    <h4>日経平均PER<span>(2026年12月21日)</span></h4>
+    <h4>日経平均　PER・PBR　（直近2ヶ月分）</h4>
+    <table><thead><tr><th>日付</th><th>日経平均</th><th>前日差</th>
+    <th>PER</th><th>PBR</th><th>EPS</th><th>BPS</th></tr></thead><tbody>
+    <trclass="hide"><td>12/21</td><td>60,000.00</td><td><span>100.00</span></td>
+    <td>15.00</td><td>1.80</td><td>4,000.00</td><td>33,333.33</td></tr>
+    <tr><td>12/18</td><td>59,900.00</td><td>-50.00</td>
+    <td>14.90</td><td>1.79</td><td>4,020.13</td><td>33,463.69</td></tr>
+    </tbody></table>"""
+
+
+def test_nikkei_eps_matches_dates_headings_and_prices():
+    page = _eps_page()
+    closes = {"2026-12-18": 59900., "2026-12-21": 60000.}
+    q = nikkei_eps.parse_page(page.encode(), closes)
+    assert q == {"value": 4000., "date": "2026-12-21", "change": -20.13, "per": 15., "close": 60000.}
+    assert nikkei_eps.parse_page(page, {"2026-12-21": 60000.})["change"] is None
+    for altered in [page.replace("日経平均PER", "TOPIX PER"), page.replace("21日", "22日"),
+                    page.replace("60,000.00", "60,300.00"), page.replace("4,000.00", "4,050.00"),
+                    page.replace("15.00", "0.00"), page.replace(">EPS<", ">BPS<"), page + page,
+                    page.replace("12/18", "12/21"), page.replace("12/21", "12/32"),
+                    page.replace("日経平均　PER・PBR", "別の表"), page.replace("2026年", "2025年")]:
+        assert nikkei_eps.parse_page(altered, closes) is None
+
+
+def test_nikkei_eps_year_boundary_and_pending_close():
+    page = _eps_page().replace("2026年12月21日", "2027年1月4日").replace("12/21", "01/04").replace("12/18", "12/30")
+    q = nikkei_eps.parse_page(page, {"2026-12-30": 59900., "2027-01-04": 60000.001})
+    assert q["date"] == "2027-01-04" and q["change"] == -20.13
+    assert nikkei_eps.parse_page(page, {"2026-12-30": 59900.})["date"] == "2026-12-30"
+
+
+def test_nikkei_eps_does_not_follow_disallowed_page_or_script_data():
+    from unittest.mock import patch
+    with patch.object(nikkei_eps, "_get", return_value=b"User-agent: *\nDisallow: /nikkeiper/") as get:
+        try:
+            nikkei_eps.public_page()
+            assert False
+        except ValueError:
+            assert get.call_count == 1
+    with patch.object(nikkei_eps, "_get", side_effect=[b"User-agent: *\nDisallow: /_data/",
+                                                       b'<script src="/_data/eps.js"></script>']) as get:
+        assert nikkei_eps.parse_page(nikkei_eps.public_page(), {"2026-12-21": 60000.}) is None
+        assert [call.args[0] for call in get.call_args_list] == [nikkei_eps.ROBOTS, nikkei_eps.PAGE]
+
+
+def test_nikkei_eps_holds_verified_value_and_never_uses_a_morning_price():
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    key = bytes(range(32))
+    idx = pd.Series([59900., 60000., 61000.], index=pd.to_datetime(["2026-12-18", "2026-12-21", "2026-12-22"]))
+    with TemporaryDirectory() as directory:
+        cache = Path(directory) / "eps.bin"
+        with patch.object(nikkei_eps, "public_page", return_value=_eps_page()) as fetch_page:
+            q = nikkei_eps.update(cache, key, idx.iloc[:2], "2026-12-21", "close", refresh=True)
+            assert q["value"] == 4000 and not q["previous"]
+            assert b"2026-12-21" not in cache.read_bytes()
+            same = nikkei_eps.update(cache, key, idx, "2026-12-22", "am", refresh=False)
+            assert same == q
+            assert nikkei_eps.update(cache, key, idx.iloc[:2], "2026-12-21", "close", refresh=True) == q
+            assert fetch_page.call_count == 1
+            # 夜の更新を逃しても、翌日の前場に取り込めるのは前日分まで。
+            assert nikkei_eps.update(cache.with_name("am.bin"), key, idx, "2026-12-22", "am", refresh=True) == q
+            assert fetch_page.call_count == 2
+            assert nikkei_eps.update(cache, key, idx, "2026-12-22", "intraday", refresh=True) == q
+            assert nikkei_eps.update(cache, key, idx, "2026-12-22", "flash", refresh=False)["previous"]
+            assert fetch_page.call_count == 2
+            assert nikkei_eps.update(cache, key, idx, "2026-12-22", "close", refresh=True)["previous"]
+            assert nikkei_eps.update(cache, key, pd.Series(dtype=float), "2026-12-22", "am", refresh=True) is None
+        with patch.object(nikkei_eps, "public_page", side_effect=TimeoutError):
+            old = nikkei_eps.update(cache, key, idx, "2026-12-22", "close", refresh=True)
+            assert old == {**q, "previous": True}
+            assert nikkei_eps.update(cache, b"x"*32, idx, "2026-12-22", "close", refresh=True) is None
 
 
 def test_sma200_dead_cross_only_on_the_day_and_ordered():

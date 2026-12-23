@@ -406,6 +406,7 @@ export interface Home {
   reasons?: ReasonStatus | null;    // 値動きの理由の材料の取得状況（古いデータには無い）
   margin?: (MarginSummary & { date: string | null }) | null;   // 全銘柄を合計した制度信用倍率（古いデータには無い）
   themes?: HomeTheme[] | null;      // そろって上げているテーマ（null = 作れなかった。古いデータには無い）
+  nikkei_eps?: import("./eps").AutoEps | null; // 日経平均の予想EPS（投資の森の表と確定終値を照合済み）
   short_selling?: ShortSelling | null;   // 東証全体の空売り比率（null = 履歴が無い。古いデータには無い）
   vix?: VixStates | null;               // VIX の3つの状態（null = 取得できなかった。古いデータには無い）
   temperature?: Temperature | null;     // 相場の温度（null = 作れなかった。古いデータには無い）

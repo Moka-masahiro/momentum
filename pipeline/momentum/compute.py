@@ -45,6 +45,7 @@ class State:
     reaction: object | None = None        # 開示への市場の反応（reaction.Reaction。作れなければ None）
     short_selling: dict | None = None     # 東証全体の空売り比率（short_history.for_screen。build.py が入れる）
     vix: dict | None = None               # VIX の3つの状態（vix.states。build.py が入れる。取れなければ None）
+    nikkei_eps: dict | None = None        # 日経平均の予想EPS（終値・PERと照合した値）
     temperature: dict | None = None       # 相場の温度（temperature.compute。build.py が入れる）
     index_long: pd.Series | None = None   # 日経平均の全期間の終値（相場の温度の「過去の中での位置」だけに使う。build.py が入れる）
     short_positions: tuple | None = None  # 機関の空売り残高 (一覧, 銘柄ごとの内訳)（short_positions.for_screen）

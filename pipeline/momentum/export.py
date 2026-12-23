@@ -201,6 +201,7 @@ def _home(st: State, rows: dict, market: dict, built_at: str, margin: dict) -> d
         "short_selling": st.short_selling,
         # VIX の3つの状態（確定した足だけ。None = 取得できなかった）
         "vix": st.vix,
+        "nikkei_eps": st.nikkei_eps,
         # 相場の温度（騰落レシオ・日経平均の25日線からの乖離率。None = 作れなかった）
         "temperature": st.temperature,
         # 一覧ページの入口の要約（None = 履歴が無い・作れなかった。一覧そのものは shorts・flags）

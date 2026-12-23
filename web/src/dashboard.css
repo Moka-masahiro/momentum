@@ -199,3 +199,12 @@
   .quote-change { flex-direction: column; gap: 0; align-items: flex-end; line-height: 1.2; }
   .quote-change .num { font-size: 14px; }
 }
+
+/* 日経平均のPER計算に使ったEPSと基準日 */
+.eps-summary {
+  background: linear-gradient(105deg, #153940, #192b40);
+  border: 1px solid #29515c;
+  border-radius: 13px;
+  padding: 11px 13px;
+  margin: 12px 0 16px;
+}

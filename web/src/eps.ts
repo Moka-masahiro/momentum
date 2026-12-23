@@ -1,11 +1,6 @@
-/**
- * 日経平均の予想 EPS（1株あたり利益）。自分で入力した値を、この端末（ブラウザ）の中にだけ保存する。
- *
- * 予想 EPS は日経の公式の値を無料・合法に自動で取る手段が無い（日経の指数サイトと nikkei225jp.com のデータは
- * robots.txt で自動取得が禁止されている）ので、自分で見て入力する。ウォッチリストと同じく外には送らない。
- * 入力した日も一緒に残し、日が空いたら古いと分かるように出す。
- */
+/** 日経平均の予想EPS。手入力は従来の端末保存のまま、自動値とは分けて扱う。 */
 const KEY = "m_eps_v1";
+const MODE_KEY = "m_eps_manual_v1";
 const listeners = new Set<() => void>();
 
 export const STALE_DAYS = 14;      // 入力からこの日数を過ぎたら「古い」と出す（目安は2週間）
@@ -14,13 +9,58 @@ export const PER_HIGH = 16;
 
 export interface Eps {
   value: number;     // 予想 EPS（円）
-  date: string;      // 入力した日（"2026-12-08"。日本時間）
+  date: string;      // 手入力した日、または表の基準日（日本時間）
+  table?: boolean;   // 表の行を貼り付けて保存したときだけ付く
+}
+
+export interface AutoEps extends Eps {
+  per: number;
+  close: number;
+  change: number | null;
+  previous: boolean;
+}
+
+export function manualSelected() {
+  try { return localStorage.getItem(MODE_KEY) === "1"; } catch { return false; }
+}
+
+export function setManualSelected(manual: boolean) {
+  try {
+    if (manual) localStorage.setItem(MODE_KEY, "1");
+    else localStorage.removeItem(MODE_KEY);
+  } catch { /* 保存できないときはこの画面でだけ使う */ }
+}
+
+/** 投資の森の月日行と、従来の「加重平均」の年・出来高付きの行の両方を受け付ける。 */
+export function parseEpsRow(raw: string, today = todayJst()): Eps | null {
+  const text = raw.normalize("NFKC").replace(/−/g, "-").trim();
+  const [stamp, price, delta, ...numbers] = text.split(/\s+/);
+  if (!delta || (text.match(/(?:\d{4}[-/])?\d{1,2}[-/]\d{1,2}/g) ?? []).length !== 1) return null;
+  const short = stamp.match(/^(\d{1,2})\/(\d{1,2})$/);
+  let date = stamp.replace(/\//g, "-");
+  if (short) {
+    const md = short[1].padStart(2, "0") + "-" + short[2].padStart(2, "0");
+    const year = Number(today.slice(0, 4)) - (md > today.slice(5) ? 1 : 0);
+    date = String(year) + "-" + md;
+    // 投資の森は直近2か月分。未来の月日を前年の値として保存しない。
+    if (Date.parse(today) - Date.parse(date) > 92 * 86400000) return null;
+  }
+  const time = Date.parse(date);
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date || date > today ||
+      [0, 6].includes(new Date(time).getUTCDay())) return null;
+  const decimal = /^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?$/;
+  const [per, , eps] = short ? numbers : numbers.slice(1);
+  if (!eps || ![price, delta.replace(/^[+-]/, ""), ...numbers.slice(0, short ? 3 : 4)].every(s => decimal.test(s))) return null;
+  const [close, multiple, value] = [price, per, eps].map(s => Number(s.replace(/,/g, "")));
+  if (![close, multiple, value].every(n => n > 0 && Number.isFinite(n))) return null;
+  if (Math.round((close / multiple + 1e-9) * 100) !== Math.round(value * 100)) return null;
+  return { date, value, table: true };
 }
 
 export function loadEps(): Eps | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (v && typeof v.value === "number" && v.value > 0 && typeof v.date === "string") return { value: v.value, date: v.date };
+    if (v && typeof v.value === "number" && v.value > 0 && typeof v.date === "string") return { value: v.value, date: v.date, ...(v.table ? { table: true } : {}) };
   } catch {
     /* 壊れた値・保存できない環境 */
   }

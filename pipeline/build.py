@@ -54,6 +54,7 @@ import short_history  # noqa: E402
 import short_positions  # noqa: E402
 import flag_history  # noqa: E402
 import market_days  # noqa: E402
+import nikkei_eps  # noqa: E402
 import secure  # noqa: E402
 import should_build  # noqa: E402
 from momentum import crosses, data, export, reaction, reasons, temperature, themes, vix  # noqa: E402
@@ -171,6 +172,7 @@ def main() -> int:
     ap.add_argument("--limit", type=int, help="銘柄数を絞る（動作確認用）")
     ap.add_argument("--cache", help="取得結果の保存先。あれば取得せずに読む（開発用）")
     ap.add_argument("--cross-cache", type=Path, help="200日線と比較する前場の移動平均を暗号化して保存・参照するファイル")
+    ap.add_argument("--eps-cache", type=Path, help="投資の森の日経平均EPSの取得と暗号化した前回値の保存先")
     ap.add_argument("--session", choices=("auto", "close", "am", "intraday"), default="auto",
                     help="いつ時点のデータか。auto は実行した時刻から決める（手元で昼の表示を確かめるときは am）")
     ap.add_argument("--keep", help="大引け後の取得結果を暗号化して保存する先（開示だけの更新 --light で使い回す）")
@@ -291,6 +293,17 @@ def main() -> int:
     st.short_selling, short_rec = _short_selling(args, key, record=recording)
     st.vix, vix_note = _vix(args, datetime.now(JST))
     st.temperature = _temperature(st)
+    if args.eps_cache:
+        # 速報は前回値で速く出す。夕方以降は未確認の終値がある間だけ、既存の更新に合わせて照合。
+        st.nikkei_eps = nikkei_eps.update(
+            args.eps_cache, key, st.index, st.as_of, session,
+            refresh=not flash and not args.cache,
+        )
+        if st.nikkei_eps:
+            logger.info("日経平均EPS: %s 時点（%s）", st.nikkei_eps["date"],
+                        "前回値" if st.nikkei_eps["previous"] else "確認済み")
+        else:
+            logger.warning("日経平均EPSなし。端末の入力値を利用します")
     st.short_positions, pos_rec = _short_positions(args, key, st, record=recording)
     st.flag_list, flag_rec = _flags(args, key, st, ex, record=recording)
 
