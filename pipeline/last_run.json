@@ -10,7 +10,7 @@
  "size_mb": 33.7,
  "elapsed_sec": 333.4,
  "reasons": {
-  "disclosures": 4441,
+  "disclosures": 4454,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -66,5 +66,11 @@
  },
  "vix": "2026-12-23",
  "nikkei_eps_as_of": "2026-12-23",
- "kept": "kept-2026-12-24-17-24"
+ "kept": "kept-2026-12-24-17-24",
+ "refreshed": {
+  "at": "2026-12-24 18:30",
+  "latest": "2026-12-24 18:00",
+  "new": 10,
+  "elapsed_sec": 84.6
+ }
 }
