@@ -10,7 +10,7 @@
  "size_mb": 33.7,
  "elapsed_sec": 333.4,
  "reasons": {
-  "disclosures": 4460,
+  "disclosures": 4461,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -64,13 +64,13 @@
   "first": "2026-12-07",
   "last": "2026-12-23"
  },
- "vix": "2026-12-23",
- "nikkei_eps_as_of": "2026-12-23",
+ "vix": "2026-12-24",
+ "nikkei_eps_as_of": "2026-12-24",
  "kept": "kept-2026-12-24-17-24",
  "refreshed": {
-  "at": "2026-12-25 00:43",
-  "latest": "2026-12-24 19:48",
-  "new": 13,
-  "elapsed_sec": 62.5
+  "at": "2026-12-25 08:39",
+  "latest": "2026-12-25 08:00",
+  "new": 14,
+  "elapsed_sec": 48.8
  }
 }
