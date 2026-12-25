@@ -1,16 +1,16 @@
 {
- "built": "2026-12-25 16:01",
+ "built": "2026-12-25 17:23",
  "as_of": "2026-12-25",
- "session": "flash",
+ "session": "close",
  "stocks_listed": 3701,
  "stocks_fetched": 3701,
  "stocks_failed": 0,
  "adjustments": 3,
  "files": 3712,
- "size_mb": 33.7,
- "elapsed_sec": 404.9,
+ "size_mb": 33.8,
+ "elapsed_sec": 259.5,
  "reasons": {
-  "disclosures": 4523,
+  "disclosures": 4588,
   "disclosure_days_failed": 0,
   "short": true,
   "flags": true,
@@ -18,6 +18,53 @@
   "margin": true,
   "unchecked": 0
  },
+ "margin_history": {
+  "saved": [
+   "2026-12-24"
+  ],
+  "failed": {},
+  "days": 41,
+  "first": "2026-10-27",
+  "last": "2026-12-24"
+ },
+ "disclosure_history": {
+  "saved": 1,
+  "backfilled": 0,
+  "failed": [],
+  "days": 774,
+  "first": "2024-11-11",
+  "last": "2026-12-24",
+  "missing": 0,
+  "elapsed_sec": 0.0
+ },
+ "short_history": {
+  "saved": [
+   "2026-12-25"
+  ],
+  "failed": {},
+  "days": 19,
+  "months": 11,
+  "first": "2026-12-01",
+  "last": "2026-12-25"
+ },
+ "short_positions": {
+  "saved": [
+   "2026-12-25"
+  ],
+  "failed": {},
+  "days": 19,
+  "first": "2026-12-01",
+  "last": "2026-12-25"
+ },
+ "flag_history": {
+  "saved": [
+   "2026-12-24"
+  ],
+  "days": 14,
+  "first": "2026-12-07",
+  "last": "2026-12-24"
+ },
  "vix": "2026-12-24",
- "nikkei_eps_as_of": "2026-12-24"
+ "nikkei_eps_as_of": "2026-12-24",
+ "kept": "kept-2026-12-25-17-23"
 }
